@@ -1,0 +1,6 @@
+{
+  "name": "SAARTHI",
+  "description": "SAARTHI — Career Guidance and Candidate Skill Verification Platform. Discover opportunities, verify your skills, and prepare for your career.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
