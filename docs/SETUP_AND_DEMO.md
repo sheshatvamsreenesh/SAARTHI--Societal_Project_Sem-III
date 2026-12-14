@@ -46,14 +46,13 @@ Checked only on the local test stack: Jooble failure fallback and back-off,
 the SQL-level RLS test suite, timer auto-submit at 00:00, screenshot comparison.
 
 Test accounts created by the live run use `saarthi.livetest.*@example.com`.
-Remove them in the Supabase SQL Editor (this also removes their rows):
+To remove them, first delete their folders under `resumes/` in the Storage UI
+(some projects refuse to delete a user who still owns files), then run this in
+the SQL Editor (it also removes their profile, resume, attempt and saved rows):
 
 ```sql
 delete from auth.users where email like 'saarthi.livetest.%@example.com';
 ```
-
-Their uploaded PDFs remain under `resumes/<user id>/` in Storage; delete those
-folders in the Storage UI.
 
 ## 1. Environment variables
 
