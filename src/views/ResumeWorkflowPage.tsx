@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
   ClipboardCheck,
   FileText,
+  HelpCircle,
   Info,
   RefreshCw,
   Trash2,
@@ -14,26 +15,162 @@ import {
 } from 'lucide-react';
 import { Button } from '../components/ui/Buttons';
 import { ProgressBar } from '../components/ui/ProgressBar';
-import { StatusBadge } from '../components/ui/StatusBadge';
+import { StatusBadge, type StatusTone } from '../components/ui/StatusBadge';
+import { deleteResume, getResumeFileUrl, runEligibilityCheck, saveClarification } from '../app/dashboard/actions';
+import { useSaarthiWorkspace } from '../context/SaarthiWorkspaceContext';
 import { SAMPLE_EXTRACTED_RESUME, SAMPLE_OPPORTUNITIES } from '../data/demoData';
-import { ExtractedResumeData, ResumeFileDetails } from '../types/saarthi';
+import { analyseEligibility, OVERALL_LABELS, summarise } from '../lib/eligibility/engine';
+import { withOpportunityContext } from '../lib/opportunities/catalog';
+import { formatFileSize, formatDateTime, resumeFileDetails } from '../lib/workspace/derive';
+import {
+  EligibilityOverall,
+  EligibilityResult,
+  ExtractedResumeData,
+  Opportunity,
+  RequirementCheck,
+  ResumeFileDetails,
+  ResumeRecord,
+} from '../types/saarthi';
 
 interface ResumeWorkflowPageProps {
   initialOpportunityId?: string;
+  /** Opportunity from the URL, resolved on the server (may be a live Jooble listing). */
+  initialOpportunity?: Opportunity | null;
   resumeFile: ResumeFileDetails | null;
   onUpdateResumeFile: (file: ResumeFileDetails | null) => void;
   onNavigate: (path: string) => void;
 }
 
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
+
+const OVERALL_TONES: Record<EligibilityOverall, StatusTone> = {
+  eligible: 'green',
+  partially_eligible: 'amber',
+  needs_clarification: 'amber',
+  not_eligible: 'red',
+};
+
+const TILE_STYLES: Record<RequirementCheck['status'], { tile: string; label: string; text: string }> = {
+  Met: { tile: 'bg-[#F0FDF4] border-[#BBF7D0]', label: 'Met', text: 'text-[#15803D]' },
+  Missing: { tile: 'bg-[#FEF2F2] border-[#FECACA]', label: 'Missing', text: 'text-[#B91C1C]' },
+  Unclear: { tile: 'bg-[#FFFBEB] border-[#FDE68A]', label: 'Unclear', text: 'text-[#B45309]' },
+};
+
+const RequirementTile: React.FC<{
+  check: RequirementCheck;
+  clarification?: string;
+  onClarify?: (requirementId: string, note: string) => Promise<string | null>;
+}> = ({ check, clarification, onClarify }) => {
+  const style = TILE_STYLES[check.status];
+  const [editing, setEditing] = useState(false);
+  const [note, setNote] = useState(clarification ?? '');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const Icon = check.status === 'Met' ? CheckCircle2 : check.status === 'Missing' ? AlertTriangle : HelpCircle;
+
+  return (
+    <div className={`p-3 rounded-lg border ${style.tile} space-y-1.5`}>
+      <div className="flex items-start justify-between gap-3">
+        <span className="text-sm font-medium text-[#101820]">{check.requirement}</span>
+        <span className={`inline-flex items-center gap-1 text-xs font-semibold shrink-0 ${style.text}`}>
+          <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+          {style.label}
+        </span>
+      </div>
+      {check.evidence && (
+        <p className="text-xs text-[#4B5865] leading-relaxed">
+          <span className="font-semibold">Resume evidence:</span> “{check.evidence}”
+        </p>
+      )}
+      <p className="text-xs text-[#65717D] leading-relaxed">{check.reason}</p>
+      {check.status === 'Unclear' && clarification && !editing && (
+        <p className="text-xs text-[#101820] bg-white/70 border border-[#FDE68A] rounded px-2 py-1.5">
+          <span className="font-semibold">Clarified by student (self-declared):</span> {clarification}
+        </p>
+      )}
+      {check.status === 'Unclear' && onClarify && (
+        <div className="space-y-1.5">
+          {editing ? (
+            <>
+              <label className="sr-only" htmlFor={`clarify-${check.id}`}>
+                Clarification for {check.requirement}
+              </label>
+              <textarea
+                id={`clarify-${check.id}`}
+                value={note}
+                maxLength={400}
+                rows={2}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="e.g. Used it in my final-year project (not listed on resume)"
+                className="w-full bg-white border border-[#E6EDF4] focus:border-[#0788F9] rounded-lg px-2.5 py-2 text-xs text-[#101820] focus:outline-none"
+              />
+              {error && <p className="text-xs text-[#B91C1C]">{error}</p>}
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={saving}
+                  onClick={async () => {
+                    setSaving(true);
+                    const err = await onClarify(check.id, note);
+                    setSaving(false);
+                    setError(err);
+                    if (!err) setEditing(false);
+                  }}
+                >
+                  {saving ? 'Saving…' : 'Save Clarification'}
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setEditing(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              className="text-xs font-semibold text-[#0788F9] hover:text-[#0572D4] cursor-pointer"
+            >
+              {clarification ? 'Edit clarification' : 'Add clarification'}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
   initialOpportunityId,
+  initialOpportunity,
   resumeFile,
   onUpdateResumeFile,
   onNavigate,
 }) => {
+  const { mode, account, demoUpload, setDemoUpload, refreshAccount } = useSaarthiWorkspace();
+  const isAccount = mode === 'account';
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Opportunities that can be compared: samples, the one from the URL, and the student's own tracked listings.
+  const opportunityOptions = useMemo(() => {
+    const map = new Map<string, Opportunity>();
+    if (initialOpportunity) map.set(initialOpportunity.id, initialOpportunity);
+    for (const o of SAMPLE_OPPORTUNITIES) if (!map.has(o.id)) map.set(o.id, { ...o, source: 'sample' });
+    for (const o of [
+      ...(account?.saved.map((s) => s.opportunity) ?? []),
+      ...(account?.applications.map((a) => a.opportunity) ?? []),
+      ...(account?.eligibility.map((e) => e.opportunity) ?? []),
+    ]) {
+      if (o?.id && !map.has(o.id)) map.set(o.id, o);
+    }
+    return Array.from(map.values());
+  }, [initialOpportunity, account]);
+
   const [selectedOppId, setSelectedOppId] = useState(
-    initialOpportunityId || SAMPLE_OPPORTUNITIES[0].id
+    initialOpportunity?.id ||
+      (initialOpportunityId && opportunityOptions.some((o) => o.id === initialOpportunityId)
+        ? initialOpportunityId
+        : SAMPLE_OPPORTUNITIES[0].id)
   );
   const [dragActive, setDragActive] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number>(resumeFile ? 100 : 0);
@@ -43,17 +180,39 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
   );
 
   const selectedOpportunity = useMemo(
-    () =>
-      SAMPLE_OPPORTUNITIES.find((o) => o.id === selectedOppId) ||
-      SAMPLE_OPPORTUNITIES[0],
-    [selectedOppId]
+    () => opportunityOptions.find((o) => o.id === selectedOppId) || opportunityOptions[0],
+    [selectedOppId, opportunityOptions]
   );
 
-  const extractedData: ExtractedResumeData = SAMPLE_EXTRACTED_RESUME;
+  /** The real resume in use, if any: the student's latest stored resume, or a PDF analysed in the demo workspace. */
+  const realResume: ResumeRecord | null = isAccount ? account?.resumes[0] ?? null : demoUpload?.resume ?? null;
+  const usingSampleResume = !realResume && !isAccount && Boolean(resumeFile?.isSample);
 
+  const extractedData: ExtractedResumeData | null = useMemo(() => {
+    if (realResume) {
+      const p = realResume.parsed;
+      return {
+        candidateName: p.candidateName || 'Name not found in resume',
+        email: p.email || 'Email not found',
+        phone: p.phone || 'Phone not found',
+        location: p.location || 'Location not found',
+        education: p.education.map((e) => ({
+          degree: e.degree,
+          institution: e.institution || 'Institution not stated',
+          graduationYear: e.graduationYear || 'Year not stated',
+          cgpaOrGrade: e.cgpaOrGrade || 'Grade not stated',
+        })),
+        identifiedSkills: p.skills.map((s) => s.skill),
+        projectHighlights: p.projects,
+      };
+    }
+    return usingSampleResume ? SAMPLE_EXTRACTED_RESUME : null;
+  }, [realResume, usingSampleResume]);
+
+  /* ---------------------- Sample (demo) comparison ----------------------- */
   const eligibilityComparison = useMemo(() => {
     const resumeSkillSet = new Set(
-      extractedData.identifiedSkills.map((s) => s.toLowerCase())
+      (usingSampleResume ? SAMPLE_EXTRACTED_RESUME.identifiedSkills : []).map((s) => s.toLowerCase())
     );
     const matchedMandatory = selectedOpportunity.mandatorySkills.filter((s) =>
       resumeSkillSet.has(s.toLowerCase())
@@ -76,46 +235,153 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
       missingPreferred,
       eligible,
     };
-  }, [extractedData, selectedOpportunity]);
+  }, [usingSampleResume, selectedOpportunity]);
 
-  const handleSelectedFile = (file: File) => {
-    const allowedExtensions = ['.pdf', '.doc', '.docx'];
+  /* ---------------------- Real evidence-based analysis -------------------- */
+  const [demoClarifications, setDemoClarifications] = useState<Record<string, Record<string, string>>>({});
+  const [serverResult, setServerResult] = useState<EligibilityResult | null>(null);
+  const [analysisState, setAnalysisState] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [analysisError, setAnalysisError] = useState('');
+
+  const storedResult = useMemo(
+    () =>
+      isAccount && realResume
+        ? account?.eligibility.find((e) => e.resumeId === realResume.id && e.opportunityId === selectedOpportunity.id) ?? null
+        : null,
+    [isAccount, realResume, account, selectedOpportunity.id]
+  );
+
+  // Account mode: analyse on the server when no stored result exists for this resume + opportunity.
+  useEffect(() => {
+    setServerResult(null);
+    if (!isAccount || !realResume || storedResult) return;
+    let cancelled = false;
+    setAnalysisState('loading');
+    setAnalysisError('');
+    runEligibilityCheck({
+      resumeId: realResume.id,
+      opportunityId: selectedOpportunity.id,
+      q: selectedOpportunity.searchKeywords,
+      l: selectedOpportunity.searchLocation,
+    }).then((result) => {
+      if (cancelled) return;
+      if (result.ok) {
+        setServerResult(result.data);
+        setAnalysisState('idle');
+        refreshAccount();
+      } else {
+        setAnalysisState('error');
+        setAnalysisError(result.error);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAccount, realResume?.id, selectedOpportunity.id, storedResult?.id]);
+
+  const realResult: Pick<EligibilityResult, 'requirements' | 'overall' | 'metCount' | 'missingCount' | 'unclearCount' | 'clarifications'> & { id?: string } | null =
+    useMemo(() => {
+      if (!realResume) return null;
+      if (isAccount) return serverResult ?? storedResult;
+      if (!demoUpload) return null;
+      const clarifications = demoClarifications[selectedOpportunity.id] ?? {};
+      const analysis = analyseEligibility(selectedOpportunity, demoUpload.text, demoUpload.resume.parsed, clarifications);
+      return { ...analysis, clarifications };
+    }, [realResume, isAccount, serverResult, storedResult, demoUpload, demoClarifications, selectedOpportunity]);
+
+  const clarify = async (requirementId: string, note: string): Promise<string | null> => {
+    if (!realResult) return 'Run the analysis first.';
+    if (!isAccount) {
+      setDemoClarifications((prev) => {
+        const current = { ...(prev[selectedOpportunity.id] ?? {}) };
+        if (note.trim()) current[requirementId] = note.trim().slice(0, 400);
+        else delete current[requirementId];
+        return { ...prev, [selectedOpportunity.id]: current };
+      });
+      return null;
+    }
+    if (!realResult.id) return 'Please wait for the analysis to finish.';
+    const result = await saveClarification({ checkId: realResult.id, requirementId, note });
+    if (!result.ok) return result.error;
+    setServerResult(result.data);
+    refreshAccount();
+    return null;
+  };
+
+  /* -------------------------------- Upload -------------------------------- */
+  const handleSelectedFile = async (file: File) => {
     const lowerName = file.name.toLowerCase();
-    const isAllowed = allowedExtensions.some((ext) => lowerName.endsWith(ext));
-
-    if (!isAllowed) {
-      setUploadError('Unsupported file format. Please upload a PDF, DOC, or DOCX file.');
+    if (!lowerName.endsWith('.pdf')) {
+      setUploadError('Unsupported file format. Please upload your resume as a PDF file.');
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      setUploadError('File exceeds the 5 MB limit. Please select a smaller resume file.');
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setUploadError('File exceeds the 4 MB limit. Please select a smaller resume file.');
       return;
     }
 
     setUploadError('');
     setUploadProgress(25);
-
-    window.setTimeout(() => setUploadProgress(70), 150);
-    window.setTimeout(() => {
+    try {
+      const body = new FormData();
+      body.append('file', file);
+      setUploadProgress(55);
+      const response = await fetch('/api/resume/', { method: 'POST', body });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.ok) {
+        setUploadProgress(0);
+        setUploadError(data?.error || 'The resume could not be processed. Please try again.');
+        return;
+      }
       setUploadProgress(100);
-      const sizeKb = Math.max(1, Math.round(file.size / 1024));
-      onUpdateResumeFile({
-        fileName: file.name,
-        fileSizeLabel: sizeKb >= 1024 ? `${(sizeKb / 1024).toFixed(1)} MB` : `${sizeKb} KB`,
-        fileType: lowerName.endsWith('.pdf')
-          ? 'PDF Document'
-          : lowerName.endsWith('.docx')
-          ? 'Word Document (DOCX)'
-          : 'Word Document (DOC)',
-        uploadedAt: 'Uploaded in current preview session',
-        isSample: false,
-      });
-    }, 360);
+      const resume = data.resume as ResumeRecord;
+      if (data.stored) {
+        onUpdateResumeFile(resumeFileDetails(resume));
+        refreshAccount();
+      } else {
+        setDemoUpload({ resume, text: String(data.text ?? '') });
+        setDemoClarifications({});
+        onUpdateResumeFile({
+          fileName: resume.fileName,
+          fileSizeLabel: formatFileSize(resume.fileSize),
+          fileType: 'PDF Document',
+          uploadedAt: 'Analysed in demo workspace · not stored',
+          isSample: false,
+        });
+      }
+      setActiveView('analysis');
+    } catch {
+      setUploadProgress(0);
+      setUploadError('Upload failed. Check your connection and try again.');
+    }
+  };
+
+  const removeResume = async () => {
+    if (isAccount && realResume) {
+      const result = await deleteResume(realResume.id);
+      if (!result.ok) {
+        setUploadError(result.error);
+        return;
+      }
+      refreshAccount();
+    }
+    setDemoUpload(null);
+    onUpdateResumeFile(null);
+    setUploadProgress(0);
+  };
+
+  const openStoredFile = async () => {
+    if (!realResume || !isAccount) return;
+    const result = await getResumeFileUrl(realResume.id);
+    if (result.ok) window.open(result.data, '_blank', 'noopener,noreferrer');
+    else setUploadError(result.error);
   };
 
   const loadSampleResume = () => {
     setUploadError('');
     setUploadProgress(100);
+    setDemoUpload(null);
     onUpdateResumeFile({
       fileName: 'Aarav_Kulkarni_Resume_Sample.pdf',
       fileSizeLabel: '248 KB',
@@ -125,6 +391,14 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
     });
     setActiveView('analysis');
   };
+
+  const assessmentPath = selectedOpportunity.assessmentModuleId
+    ? `/dashboard/assessments?module=${selectedOpportunity.assessmentModuleId}&opp=${encodeURIComponent(selectedOpportunity.id)}`
+    : '';
+  const mandatoryChecks = realResult?.requirements.filter((r) => r.kind === 'mandatory') ?? [];
+  const preferredChecks = realResult?.requirements.filter((r) => r.kind === 'preferred') ?? [];
+  const criteriaChecks = realResult?.requirements.filter((r) => r.kind === 'criterion') ?? [];
+  const clarifiedOverall = realResult ? summarise(realResult.requirements, realResult.clarifications).overall : null;
 
   return (
     <div className="space-y-6">
@@ -180,10 +454,11 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
             <div>
               <h2 className="text-lg font-semibold text-[#101820]">Upload Your Resume</h2>
               <p className="text-sm text-[#65717D]">
-                Accepted formats: PDF, DOC, DOCX · Maximum file size: 5 MB
+                Accepted format: PDF · Maximum file size: 4 MB
+                {isAccount ? ' · Stored privately in your account' : ' · Demo uploads are analysed but not stored'}
               </p>
             </div>
-            {!resumeFile && (
+            {!resumeFile && !isAccount && (
               <Button variant="secondary" size="sm" onClick={loadSampleResume}>
                 Load Sample Student Resume
               </Button>
@@ -201,7 +476,7 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
               e.preventDefault();
               setDragActive(false);
               const dropped = e.dataTransfer.files?.[0];
-              if (dropped) handleSelectedFile(dropped);
+              if (dropped) void handleSelectedFile(dropped);
             }}
             className={`border-2 border-dashed rounded-xl p-8 sm:p-12 text-center transition-colors ${
               dragActive
@@ -216,16 +491,18 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
               Drag and drop your resume file here
             </p>
             <p className="text-sm text-[#65717D] mb-5">
-              Or select a PDF, DOC, or DOCX document from your device
+              Or select a PDF document from your device
             </p>
             <input
               ref={fileInputRef}
               type="file"
-              accept=".pdf,.doc,.docx"
+              accept=".pdf,application/pdf"
               className="hidden"
+              data-testid="resume-file-input"
               onChange={(e) => {
                 const chosen = e.target.files?.[0];
-                if (chosen) handleSelectedFile(chosen);
+                if (chosen) void handleSelectedFile(chosen);
+                e.target.value = '';
               }}
             />
             <Button
@@ -238,7 +515,7 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
           </div>
 
           {uploadError && (
-            <div className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-3.5 text-xs text-[#B91C1C] font-medium">
+            <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-3.5 text-xs text-[#B91C1C] font-medium">
               {uploadError}
             </div>
           )}
@@ -255,9 +532,20 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
                   <FileText className="w-5 h-5" aria-hidden="true" />
                 </div>
                 <div className="min-w-0 space-y-0.5">
-                  <p className="text-sm font-semibold text-[#101820] truncate">
-                    {resumeFile.fileName}
-                  </p>
+                  {isAccount && realResume ? (
+                    <button
+                      type="button"
+                      onClick={openStoredFile}
+                      className="text-sm font-semibold text-[#101820] truncate hover:text-[#0788F9] cursor-pointer text-left max-w-full"
+                      title="Open your stored file (private, short-lived link)"
+                    >
+                      {resumeFile.fileName}
+                    </button>
+                  ) : (
+                    <p className="text-sm font-semibold text-[#101820] truncate">
+                      {resumeFile.fileName}
+                    </p>
+                  )}
                   <p className="text-xs text-[#65717D]">
                     {resumeFile.fileType} · {resumeFile.fileSizeLabel} · {resumeFile.uploadedAt}
                   </p>
@@ -278,10 +566,7 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
                   type="button"
                   variant="danger"
                   size="sm"
-                  onClick={() => {
-                    onUpdateResumeFile(null);
-                    setUploadProgress(0);
-                  }}
+                  onClick={() => void removeResume()}
                 >
                   <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Remove</span>
@@ -309,17 +594,27 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
             <Info className="w-5 h-5 text-[#0788F9] shrink-0 mt-0.5" aria-hidden="true" />
             <div className="text-xs sm:text-sm text-[#101820] leading-relaxed">
               <strong>Methodology Note:</strong> Resume extraction and eligibility matching only compare stated qualifications against role requirements. Unmatched or unverified skills do not imply candidate dishonesty—skills are evaluated objectively during the Skill Assessment stage.
+              {realResume && ' Each result quotes the resume line it is based on; “Unclear” means the resume neither clearly confirms nor rules out the requirement.'}
             </div>
           </div>
 
-          {!resumeFile && (
+          {!resumeFile && !realResume && (
             <div className="bg-[#FFFBEB] border border-[#FDE68A] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <p className="text-xs sm:text-sm text-[#92400E]">
-                Showing sample extracted resume profile for demonstration. Upload your own file in Step 1 to replace the active file record.
+                {isAccount
+                  ? 'Upload your resume (PDF) in Step 1 to see a real, evidence-based eligibility analysis.'
+                  : 'Showing sample extracted resume profile for demonstration. Upload your own file in Step 1 to replace the active file record.'}
               </p>
               <Button size="sm" variant="outline" onClick={() => setActiveView('upload')}>
                 Upload Resume File
               </Button>
+            </div>
+          )}
+
+          {realResume?.parsed.textQuality === 'low' && (
+            <div className="bg-[#FFFBEB] border border-[#FDE68A] rounded-xl p-4 text-xs sm:text-sm text-[#92400E]">
+              Very little text could be read from this PDF ({realResume.parsed.characterCount} characters). It may be a scanned
+              image. Results are marked Unclear where text was missing; a text-based PDF gives more accurate results.
             </div>
           )}
 
@@ -338,13 +633,14 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
             </div>
             <select
               id="target-opp-select"
-              value={selectedOppId}
+              value={selectedOpportunity.id}
               onChange={(e) => setSelectedOppId(e.target.value)}
               className="w-full sm:w-80 bg-[#F8FBFF] border border-[#E6EDF4] focus:border-[#0788F9] rounded-lg px-3.5 py-2.5 text-sm text-[#101820] focus:outline-none"
             >
-              {SAMPLE_OPPORTUNITIES.map((opp) => (
+              {opportunityOptions.map((opp) => (
                 <option key={opp.id} value={opp.id}>
                   {opp.title} — {opp.company}
+                  {opp.source === 'jooble' ? ' (Jooble)' : ''}
                 </option>
               ))}
             </select>
@@ -359,53 +655,88 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
                   Extracted Resume Details
                 </h2>
                 <StatusBadge
-                  label={resumeFile ? resumeFile.fileName : 'Sample Extraction'}
+                  label={realResume ? realResume.fileName : resumeFile && usingSampleResume ? resumeFile.fileName : 'Sample Extraction'}
                   tone="blue"
                   showIcon={false}
                 />
               </div>
 
-              <div className="space-y-2 text-sm border-b border-[#E6EDF4] pb-4">
-                <p className="font-semibold text-[#101820]">{extractedData.candidateName}</p>
-                <p className="text-[#65717D]">{extractedData.email}</p>
-                <p className="text-[#65717D]">
-                  {extractedData.phone} · {extractedData.location}
-                </p>
-              </div>
-
-              <div className="space-y-2.5">
-                <h3 className="text-xs font-semibold text-[#65717D] tracking-wide">
-                  Extracted Qualifications
-                </h3>
-                {extractedData.education.map((edu) => (
-                  <div
-                    key={edu.degree}
-                    className="p-3 rounded-lg bg-[#F8FBFF] border border-[#E6EDF4] space-y-0.5"
-                  >
-                    <p className="text-sm font-medium text-[#101820]">{edu.degree}</p>
-                    <p className="text-xs text-[#65717D]">{edu.institution}</p>
-                    <p className="text-xs font-[family-name:var(--font-mono)] text-[#0788F9] tabular-nums">
-                      {edu.graduationYear} · {edu.cgpaOrGrade}
+              {!extractedData ? (
+                <p className="text-sm text-[#65717D]">No resume uploaded yet.</p>
+              ) : (
+                <>
+                  <div className="space-y-2 text-sm border-b border-[#E6EDF4] pb-4">
+                    <p className="font-semibold text-[#101820]">{extractedData.candidateName}</p>
+                    <p className="text-[#65717D]">{extractedData.email}</p>
+                    <p className="text-[#65717D]">
+                      {extractedData.phone} · {extractedData.location}
                     </p>
+                    {realResume && (
+                      <p className="text-xs text-[#65717D]">
+                        Extracted {formatDateTime(realResume.createdAt)} · {realResume.pageCount ?? '?'} page(s) ·{' '}
+                        {realResume.parsed.characterCount.toLocaleString('en-IN')} characters read
+                      </p>
+                    )}
                   </div>
-                ))}
-              </div>
 
-              <div className="space-y-2">
-                <h3 className="text-xs font-semibold text-[#65717D] tracking-wide">
-                  Identified Resume Skills
-                </h3>
-                <div className="flex flex-wrap gap-2">
-                  {extractedData.identifiedSkills.map((skill) => (
-                    <span
-                      key={skill}
-                      className="px-2.5 py-1 text-xs font-medium bg-[#F1F9FF] text-[#101820] border border-[#D8ECFF] rounded"
-                    >
-                      {skill}
-                    </span>
-                  ))}
-                </div>
-              </div>
+                  <div className="space-y-2.5">
+                    <h3 className="text-xs font-semibold text-[#65717D] tracking-wide">
+                      Extracted Qualifications
+                    </h3>
+                    {extractedData.education.length === 0 && (
+                      <p className="text-xs text-[#65717D]">No education details were found in the resume text.</p>
+                    )}
+                    {extractedData.education.map((edu, index) => (
+                      <div
+                        key={`${edu.degree}-${index}`}
+                        className="p-3 rounded-lg bg-[#F8FBFF] border border-[#E6EDF4] space-y-0.5"
+                      >
+                        <p className="text-sm font-medium text-[#101820]">{edu.degree}</p>
+                        <p className="text-xs text-[#65717D]">{edu.institution}</p>
+                        <p className="text-xs font-[family-name:var(--font-mono)] text-[#0788F9] tabular-nums">
+                          {edu.graduationYear} · {edu.cgpaOrGrade}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="space-y-2">
+                    <h3 className="text-xs font-semibold text-[#65717D] tracking-wide">
+                      Identified Resume Skills
+                    </h3>
+                    {extractedData.identifiedSkills.length === 0 && (
+                      <p className="text-xs text-[#65717D]">No recognised skills were found in the resume text.</p>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      {(realResume ? realResume.parsed.skills : extractedData.identifiedSkills.map((skill) => ({ skill, evidence: '' }))).map((s) => (
+                        <span
+                          key={s.skill}
+                          title={s.evidence ? `Found in: ${s.evidence}` : undefined}
+                          className="px-2.5 py-1 text-xs font-medium bg-[#F1F9FF] text-[#101820] border border-[#D8ECFF] rounded"
+                        >
+                          {s.skill}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  {realResume && (realResume.parsed.experience.length > 0 || realResume.parsed.projects.length > 0) && (
+                    <div className="space-y-2">
+                      <h3 className="text-xs font-semibold text-[#65717D] tracking-wide">
+                        Experience &amp; Projects
+                      </h3>
+                      <ul className="space-y-1.5 text-xs text-[#4B5865] leading-relaxed">
+                        {[...realResume.parsed.experience, ...realResume.parsed.projects].slice(0, 6).map((line) => (
+                          <li key={line} className="flex items-start gap-2">
+                            <span className="text-[#0788F9] font-bold" aria-hidden="true">·</span>
+                            <span>{line}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </>
+              )}
             </section>
 
             {/* Stage B: Job Requirement & Eligibility Comparison */}
@@ -419,16 +750,70 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
                     Role: {selectedOpportunity.title} ({selectedOpportunity.company})
                   </p>
                 </div>
-                <StatusBadge
-                  label={
-                    eligibilityComparison.eligible
-                      ? 'Meets Baseline Eligibility'
-                      : `Missing ${eligibilityComparison.missingMandatory.length} Mandatory`
-                  }
-                  tone={eligibilityComparison.eligible ? 'green' : 'amber'}
-                />
+                {realResume ? (
+                  realResult && clarifiedOverall ? (
+                    <StatusBadge label={OVERALL_LABELS[clarifiedOverall]} tone={OVERALL_TONES[clarifiedOverall]} />
+                  ) : (
+                    <StatusBadge label={analysisState === 'error' ? 'Analysis failed' : 'Analysing…'} tone="neutral" />
+                  )
+                ) : usingSampleResume ? (
+                  <StatusBadge
+                    label={
+                      eligibilityComparison.eligible
+                        ? 'Meets Baseline Eligibility'
+                        : `Missing ${eligibilityComparison.missingMandatory.length} Mandatory`
+                    }
+                    tone={eligibilityComparison.eligible ? 'green' : 'amber'}
+                  />
+                ) : (
+                  <StatusBadge label="Pending Resume" tone="neutral" />
+                )}
               </div>
 
+              {realResume ? (
+                <>
+                  {analysisState === 'error' && (
+                    <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-3.5 text-xs text-[#B91C1C] font-medium">
+                      {analysisError}
+                    </div>
+                  )}
+                  {realResult && (
+                    <>
+                      <p className="text-xs text-[#65717D]">
+                        {realResult.metCount} met · {realResult.missingCount} missing · {realResult.unclearCount} unclear
+                        {Object.keys(realResult.clarifications).length > 0 &&
+                          ` · ${Object.keys(realResult.clarifications).length} clarified by you (self-declared)`}
+                      </p>
+                      {[
+                        { title: 'Mandatory Skills Check', items: mandatoryChecks },
+                        { title: 'Preferred Skills Comparison', items: preferredChecks },
+                        { title: 'Eligibility Criteria', items: criteriaChecks },
+                      ]
+                        .filter((group) => group.items.length > 0)
+                        .map((group) => (
+                          <div key={group.title} className="space-y-3">
+                            <h3 className="text-sm font-semibold text-[#101820]">{group.title}</h3>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              {group.items.map((check) => (
+                                <RequirementTile
+                                  key={`${selectedOpportunity.id}-${check.id}`}
+                                  check={check}
+                                  clarification={realResult.clarifications[check.id]}
+                                  onClarify={clarify}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                    </>
+                  )}
+                </>
+              ) : !usingSampleResume ? (
+                <p className="text-sm text-[#65717D]">
+                  Upload a resume to compare it with this role’s requirements.
+                </p>
+              ) : (
+                <>
               {/* Mandatory Skills Comparison */}
               <div className="space-y-3">
                 <h3 className="text-sm font-semibold text-[#101820]">
@@ -488,11 +873,17 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
                   ))}
                 </div>
               </div>
+                </>
+              )}
 
               {/* Next Action */}
               <div className="pt-4 border-t border-[#E6EDF4] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <p className="text-xs text-[#65717D] leading-relaxed">
-                  {eligibilityComparison.eligible
+                  {realResume
+                    ? clarifiedOverall === 'eligible'
+                      ? 'Your resume shows evidence for the baseline requirements. Proceed to verify skills via assessment.'
+                      : 'Strengthen missing areas using Learning Resources, clarify Unclear items, or take the assessment to benchmark current proficiency.'
+                    : eligibilityComparison.eligible && usingSampleResume
                     ? 'Your resume covers all mandatory requirements. Proceed to verify skills via assessment.'
                     : 'You can strengthen missing areas using Learning Resources or take the assessment to benchmark current proficiency.'}
                 </p>
@@ -504,20 +895,29 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
                   >
                     Learning Resources
                   </Button>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() =>
-                      onNavigate(
-                        `/dashboard/assessments?module=${selectedOpportunity.assessmentModuleId}`
-                      )
-                    }
-                  >
-                    <ClipboardCheck className="w-4 h-4" aria-hidden="true" />
-                    <span>Proceed to Assessment</span>
-                  </Button>
+                  {assessmentPath ? (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => onNavigate(assessmentPath)}
+                    >
+                      <ClipboardCheck className="w-4 h-4" aria-hidden="true" />
+                      <span>Proceed to Assessment</span>
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => onNavigate(withOpportunityContext(`/dashboard/opportunities/${selectedOpportunity.id}/`, selectedOpportunity))}
+                    >
+                      <span>View Opportunity</span>
+                    </Button>
+                  )}
                 </div>
               </div>
+              {selectedOpportunity.source !== 'jooble' && (
+                <p className="text-[11px] text-[#65717D]">This role is a SAARTHI sample listing used for demonstration.</p>
+              )}
             </section>
           </div>
         </div>

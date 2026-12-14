@@ -10,11 +10,13 @@ import { StudentApplication } from '../types/saarthi';
 interface ApplicationsPageProps {
   applications: StudentApplication[];
   onNavigate: (path: string) => void;
+  subtitle?: string;
 }
 
 export const ApplicationsPage: React.FC<ApplicationsPageProps> = ({
   applications,
   onNavigate,
+  subtitle = 'Track each sample application across opportunity selection, resume eligibility matching, skill assessment, and verification reporting.',
 }) => {
   const stageSteps = [
     'Opportunity Selected',
@@ -32,7 +34,7 @@ export const ApplicationsPage: React.FC<ApplicationsPageProps> = ({
             My Applications &amp; Progress
           </h1>
           <p className="text-sm text-[#65717D]">
-            Track each sample application across opportunity selection, resume eligibility matching, skill assessment, and verification reporting.
+            {subtitle}
           </p>
         </div>
         <Button size="sm" onClick={() => onNavigate('/dashboard/opportunities')}>

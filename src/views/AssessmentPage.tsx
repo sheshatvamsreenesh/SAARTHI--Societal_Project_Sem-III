@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
@@ -10,11 +11,30 @@ import {
   FileBarChart2,
   Flag,
   Play,
+  XCircle,
 } from 'lucide-react';
 import { Button } from '../components/ui/Buttons';
 import { ConfirmDialog } from '../components/ui/States';
 import { StatusBadge } from '../components/ui/StatusBadge';
-import { AssessmentModule } from '../types/saarthi';
+import {
+  AssessmentAttemptSummary,
+  AssessmentModule,
+  AssessmentQuestion,
+  AssessmentResult,
+  AssessmentReviewItem,
+  LiveAssessmentSession,
+} from '../types/saarthi';
+
+type EngineResult<T> = { ok: true; data: T; error?: undefined } | { ok: false; error: string; data?: undefined };
+
+/** Server-scored assessment engine used for signed-in students. */
+export interface LiveAssessmentEngine {
+  start: (moduleId: string) => Promise<EngineResult<LiveAssessmentSession>>;
+  submit: (attemptId: string, answers: Record<string, number>) => Promise<EngineResult<AssessmentResult>>;
+  loadReview: (attemptId: string) => Promise<EngineResult<AssessmentResult>>;
+  history: AssessmentAttemptSummary[];
+  plan: 'free' | 'premium';
+}
 
 interface AssessmentPageProps {
   assessments: AssessmentModule[];
@@ -25,15 +45,86 @@ interface AssessmentPageProps {
     elapsedSeconds: number
   ) => void;
   onNavigate: (path: string) => void;
+  /** When provided, questions come from the server, scoring happens in the database and answers are never sent to the browser. */
+  liveEngine?: LiveAssessmentEngine;
 }
 
 type ViewStage = 'overview' | 'instructions' | 'active' | 'completed';
+
+function shuffle<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+/** Demo questions in random order with shuffled options; originalIndex maps a displayed option back to the bank. */
+function randomiseDemoQuestions(questions: AssessmentQuestion[]) {
+  return shuffle(questions).map((q) => {
+    const order = shuffle(q.options.map((_, i) => i));
+    return {
+      question: {
+        ...q,
+        options: order.map((i) => q.options[i]),
+        correctIndex: q.correctIndex === undefined ? undefined : order.indexOf(q.correctIndex),
+      },
+      order,
+    };
+  });
+}
+
+function scoreDemo(questions: AssessmentQuestion[], answers: Record<string, number>, moduleId: string, auto: boolean): AssessmentResult {
+  const skillResults: AssessmentResult['skillResults'] = {};
+  const review: AssessmentReviewItem[] = questions.map((q) => {
+    const selected = answers[q.id];
+    const isCorrect = selected !== undefined && selected === q.correctIndex;
+    const entry = (skillResults[q.skillTag] ??= { correct: 0, total: 0, answered: 0 });
+    entry.total += 1;
+    if (selected !== undefined) entry.answered += 1;
+    if (isCorrect) entry.correct += 1;
+    return {
+      questionId: q.id,
+      type: q.type,
+      skillTag: q.skillTag,
+      prompt: q.prompt,
+      codeSnippet: q.codeSnippet,
+      options: q.options,
+      selectedIndex: selected ?? null,
+      correctIndex: q.correctIndex ?? -1,
+      isCorrect,
+      explanation: '',
+    };
+  });
+  const score = review.filter((r) => r.isCorrect).length;
+  return {
+    attemptId: 'demo',
+    moduleId,
+    score,
+    total: questions.length,
+    percentage: questions.length ? Math.round((score / questions.length) * 100) : 0,
+    skillResults,
+    review,
+    autoSubmitted: auto,
+    submittedAt: new Date().toISOString(),
+  };
+}
+
+function formatAttemptDate(iso: string | null) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? ''
+    : d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
 
 export const AssessmentPage: React.FC<AssessmentPageProps> = ({
   assessments,
   initialModuleId,
   onCompleteAssessment,
   onNavigate,
+  liveEngine,
 }) => {
   const [stage, setStage] = useState<ViewStage>(
     initialModuleId ? 'instructions' : 'overview'
@@ -47,33 +138,43 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [sessionQuestions, setSessionQuestions] = useState<AssessmentQuestion[]>([]);
+  const [demoOrders, setDemoOrders] = useState<Record<string, number[]>>({});
+  const [attemptId, setAttemptId] = useState<string | null>(null);
+  const [deadline, setDeadline] = useState(0);
+  const [startedAtMs, setStartedAtMs] = useState(0);
+  const [result, setResult] = useState<AssessmentResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [engineError, setEngineError] = useState('');
+  const submittingRef = useRef(false);
 
   const activeModule = useMemo(
     () => assessments.find((m) => m.id === selectedId) || assessments[0],
     [assessments, selectedId]
   );
 
+  // Open the requested module once per URL change (not when saved data refreshes after a submission).
+  const appliedModuleRef = useRef<string | undefined>(undefined);
   useEffect(() => {
+    if (appliedModuleRef.current === initialModuleId) return;
     if (initialModuleId && assessments.some((a) => a.id === initialModuleId)) {
+      appliedModuleRef.current = initialModuleId;
       setSelectedId(initialModuleId);
       setStage('instructions');
     }
   }, [initialModuleId, assessments]);
 
   useEffect(() => {
-    if (stage !== 'active') return;
-    const timer = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(timer);
-          return 0;
-        }
-        return prev - 1;
-      });
-      setElapsedSeconds((prev) => prev + 1);
-    }, 1000);
+    if (stage !== 'active' || !deadline) return;
+    const tick = () => {
+      const now = Date.now();
+      setSecondsLeft(Math.max(0, Math.ceil((deadline - now) / 1000)));
+      setElapsedSeconds(Math.max(0, Math.floor((Math.min(now, deadline) - startedAtMs) / 1000)));
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
-  }, [stage]);
+  }, [stage, deadline, startedAtMs]);
 
   const formatTime = (totalSeconds: number) => {
     const mins = Math.floor(totalSeconds / 60);
@@ -81,21 +182,106 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   };
 
-  const startModule = (mod: AssessmentModule) => {
+  const startModule = async (mod: AssessmentModule) => {
     setSelectedId(mod.id);
     setAnswers({});
     setFlagged({});
     setCurrentQuestionIdx(0);
+    setResult(null);
+    setEngineError('');
+    submittingRef.current = false;
+
+    if (liveEngine) {
+      setBusy(true);
+      const started = await liveEngine.start(mod.id);
+      setBusy(false);
+      if (!started.ok) {
+        setEngineError(started.error);
+        return;
+      }
+      const session = started.data;
+      // Use the server clock for the deadline so a wrong device clock cannot extend the time.
+      const offset = new Date(session.serverNow).getTime() - Date.now();
+      setAttemptId(session.attemptId);
+      setSessionQuestions(
+        session.questions.map((q) => ({ ...q, codeSnippet: q.codeSnippet ?? undefined }))
+      );
+      setStartedAtMs(new Date(session.startedAt).getTime() - offset);
+      setDeadline(new Date(session.expiresAt).getTime() - offset);
+      setSecondsLeft(Math.max(0, Math.ceil((new Date(session.expiresAt).getTime() - new Date(session.serverNow).getTime()) / 1000)));
+      setElapsedSeconds(0);
+      setStage('active');
+      return;
+    }
+
+    const randomised = randomiseDemoQuestions(mod.questions);
+    setSessionQuestions(randomised.map((r) => r.question));
+    setDemoOrders(Object.fromEntries(randomised.map((r) => [r.question.id, r.order])));
+    setAttemptId(null);
+    const now = Date.now();
+    setStartedAtMs(now);
+    setDeadline(now + mod.durationMinutes * 60 * 1000);
     setSecondsLeft(mod.durationMinutes * 60);
     setElapsedSeconds(0);
     setStage('active');
   };
 
-  const finalizeSubmission = () => {
-    setConfirmOpen(false);
-    if (activeModule) {
-      onCompleteAssessment(activeModule.id, answers, elapsedSeconds);
+  const finalizeSubmission = useCallback(
+    async (auto = false) => {
+      if (submittingRef.current || !activeModule) return;
+      submittingRef.current = true;
+      setConfirmOpen(false);
+
+      if (liveEngine && attemptId) {
+        setBusy(true);
+        const submitted = await liveEngine.submit(attemptId, answers);
+        setBusy(false);
+        if (!submitted.ok) {
+          submittingRef.current = false;
+          setEngineError(submitted.error);
+          return;
+        }
+        setResult(submitted.data);
+        setStage('completed');
+        return;
+      }
+
+      // Demo workspace: map displayed options back to the bank before updating the demo report.
+      const originalAnswers: Record<string, number> = {};
+      for (const [qid, displayed] of Object.entries(answers)) {
+        const order = demoOrders[qid];
+        originalAnswers[qid] = order ? order[displayed] : displayed;
+      }
+      onCompleteAssessment(activeModule.id, originalAnswers, elapsedSeconds);
+      setResult(scoreDemo(sessionQuestions, answers, activeModule.id, auto));
+      setStage('completed');
+    },
+    [activeModule, liveEngine, attemptId, answers, demoOrders, onCompleteAssessment, elapsedSeconds, sessionQuestions]
+  );
+
+  // Auto-submit when the timer reaches zero.
+  useEffect(() => {
+    if (stage === 'active' && deadline && secondsLeft === 0 && Date.now() >= deadline) {
+      void finalizeSubmission(true);
     }
+  }, [stage, deadline, secondsLeft, finalizeSubmission]);
+
+  const openReview = async (attempt: AssessmentAttemptSummary) => {
+    if (!liveEngine) return;
+    setBusy(true);
+    const loaded = await liveEngine.loadReview(attempt.id);
+    setBusy(false);
+    if (!loaded.ok) {
+      setEngineError(loaded.error);
+      return;
+    }
+    setSelectedId(attempt.moduleId);
+    setResult(loaded.data);
+    setElapsedSeconds(
+      attempt.submittedAt && attempt.startedAt
+        ? Math.max(0, Math.floor((new Date(attempt.submittedAt).getTime() - new Date(attempt.startedAt).getTime()) / 1000))
+        : 0
+    );
     setStage('completed');
   };
 
@@ -161,6 +347,48 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
             );
           })}
         </div>
+
+        {engineError && (
+          <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-3.5 text-xs text-[#B91C1C] font-medium">
+            {engineError}
+          </div>
+        )}
+
+        {liveEngine && (
+          <section className="bg-white border border-[#E6EDF4] rounded-xl p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-[#101820]">Attempt History</h2>
+              <span className="text-xs text-[#65717D]">
+                {liveEngine.plan === 'premium'
+                  ? 'Premium (simulated): unlimited retests'
+                  : 'Free plan: 3 attempts per assessment every 24 hours'}
+              </span>
+            </div>
+            {liveEngine.history.filter((a) => a.status === 'submitted').length === 0 ? (
+              <p className="text-sm text-[#65717D]">No submitted attempts yet. Your scored attempts will appear here.</p>
+            ) : (
+              <div className="divide-y divide-[#E6EDF4]">
+                {liveEngine.history
+                  .filter((a) => a.status === 'submitted')
+                  .slice(0, 20)
+                  .map((attempt) => (
+                    <div key={attempt.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-[#101820] truncate">{attempt.moduleTitle}</p>
+                        <p className="text-xs text-[#65717D] font-[family-name:var(--font-mono)] tabular-nums">
+                          {formatAttemptDate(attempt.submittedAt)} · {attempt.score}/{attempt.total} ·{' '}
+                          {Math.round(attempt.percentage ?? 0)}%{attempt.autoSubmitted ? ' · auto-submitted' : ''}
+                        </p>
+                      </div>
+                      <Button variant="outline" size="sm" disabled={busy} onClick={() => void openReview(attempt)}>
+                        Review Answers
+                      </Button>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </section>
+        )}
       </div>
     );
   }
@@ -229,13 +457,19 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
             </ul>
           </div>
 
+          {engineError && (
+            <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-3.5 text-xs text-[#B91C1C] font-medium">
+              {engineError}
+            </div>
+          )}
+
           <div className="pt-4 border-t border-[#E6EDF4] flex flex-wrap items-center justify-between gap-3">
             <Button variant="outline" onClick={() => setStage('overview')}>
               Cancel
             </Button>
-            <Button variant="primary" size="lg" onClick={() => startModule(activeModule)}>
+            <Button variant="primary" size="lg" disabled={busy} onClick={() => void startModule(activeModule)}>
               <Play className="w-4 h-4" aria-hidden="true" />
-              <span>Start Assessment</span>
+              <span>{busy ? 'Starting…' : 'Start Assessment'}</span>
             </Button>
           </div>
         </section>
@@ -245,7 +479,8 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
 
   // 3. ACTIVE ASSESSMENT WORKSPACE
   if (stage === 'active') {
-    const question = activeModule.questions[currentQuestionIdx];
+    const question = sessionQuestions[currentQuestionIdx];
+    if (!question) return null;
     const answeredCount = Object.keys(answers).length;
     const isFlagged = Boolean(flagged[question.id]);
 
@@ -256,7 +491,7 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
           <div className="space-y-0.5">
             <p className="text-xs font-medium text-[#65717D]">{activeModule.title}</p>
             <p className="text-sm font-semibold text-[#101820] font-[family-name:var(--font-mono)] tabular-nums">
-              Question {currentQuestionIdx + 1} of {activeModule.questions.length} ·{' '}
+              Question {currentQuestionIdx + 1} of {sessionQuestions.length} ·{' '}
               {answeredCount} answered
             </p>
           </div>
@@ -273,8 +508,8 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
               <Clock className="w-4 h-4" aria-hidden="true" />
               <span>{formatTime(secondsLeft)}</span>
             </div>
-            <Button variant="primary" size="sm" onClick={() => setConfirmOpen(true)}>
-              Submit Assessment
+            <Button variant="primary" size="sm" disabled={busy} onClick={() => setConfirmOpen(true)}>
+              {busy ? 'Submitting…' : 'Submit Assessment'}
             </Button>
           </div>
         </section>
@@ -307,6 +542,18 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
             <h2 className="text-base sm:text-lg font-semibold text-[#101820] leading-relaxed">
               {question.prompt}
             </h2>
+
+            {question.codeSnippet && (
+              <pre className="bg-[#F8FBFF] border border-[#E6EDF4] rounded-lg p-4 text-xs text-[#101820] overflow-x-auto font-[family-name:var(--font-mono)]">
+                <code>{question.codeSnippet}</code>
+              </pre>
+            )}
+
+            {engineError && (
+              <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-3.5 text-xs text-[#B91C1C] font-medium">
+                {engineError}
+              </div>
+            )}
 
             <div className="space-y-3" role="radiogroup" aria-label={`Options for question ${currentQuestionIdx + 1}`}>
               {question.options.map((opt, idx) => {
@@ -353,13 +600,13 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
                 <span>Previous</span>
               </Button>
 
-              {currentQuestionIdx < activeModule.questions.length - 1 ? (
+              {currentQuestionIdx < sessionQuestions.length - 1 ? (
                 <Button
                   variant="primary"
                   size="sm"
                   onClick={() =>
                     setCurrentQuestionIdx((i) =>
-                      Math.min(activeModule.questions.length - 1, i + 1)
+                      Math.min(sessionQuestions.length - 1, i + 1)
                     )
                   }
                 >
@@ -383,7 +630,7 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
           <aside className="lg:col-span-4 bg-white border border-[#E6EDF4] rounded-xl p-6 space-y-5">
             <h3 className="text-sm font-semibold text-[#101820]">Question Navigator</h3>
             <div className="grid grid-cols-5 gap-2">
-              {activeModule.questions.map((q, idx) => {
+              {sessionQuestions.map((q, idx) => {
                 const isCurrent = idx === currentQuestionIdx;
                 const isAnswered = answers[q.id] !== undefined;
                 const isMarked = Boolean(flagged[q.id]);
@@ -420,7 +667,7 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
               <div className="flex items-center justify-between">
                 <span>Unanswered</span>
                 <span className="font-[family-name:var(--font-mono)] font-semibold text-[#101820] tabular-nums">
-                  {activeModule.questions.length - answeredCount}
+                  {sessionQuestions.length - answeredCount}
                 </span>
               </div>
               <div className="flex items-center justify-between">
@@ -436,10 +683,14 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
         <ConfirmDialog
           open={confirmOpen}
           title="Submit Skill Assessment?"
-          description={`You have answered ${answeredCount} of ${activeModule.questions.length} questions. Submitting updates your demonstration Skill Verification Report.`}
+          description={`You have answered ${answeredCount} of ${sessionQuestions.length} questions. ${
+            liveEngine
+              ? 'Your answers are scored on the server and saved to your Skill Verification Report.'
+              : 'Submitting updates your demonstration Skill Verification Report.'
+          }`}
           confirmLabel="Submit Assessment"
           cancelLabel="Continue Reviewing"
-          onConfirm={finalizeSubmission}
+          onConfirm={() => void finalizeSubmission(false)}
           onCancel={() => setConfirmOpen(false)}
         />
       </div>
@@ -447,29 +698,46 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
   }
 
   // 4. ASSESSMENT COMPLETION STATUS
-  const answeredTotal = Object.keys(answers).length;
+  const answeredTotal = result ? result.review.filter((r) => r.selectedIndex !== null).length : Object.keys(answers).length;
+  const questionTotal = result ? result.total : sessionQuestions.length;
+  const incorrect = result ? result.review.filter((r) => !r.isCorrect) : [];
   return (
-    <div className="max-w-2xl mx-auto">
+    <div className="max-w-2xl mx-auto space-y-6">
       <section className="bg-white border border-[#E6EDF4] rounded-xl p-8 text-center space-y-6">
         <div className="w-14 h-14 rounded-full bg-[#F0FDF4] border border-[#BBF7D0] text-[#16A34A] flex items-center justify-center mx-auto">
           <ClipboardCheck className="w-7 h-7" aria-hidden="true" />
         </div>
 
         <div className="space-y-2">
-          <StatusBadge label="Assessment Completed (Demo)" tone="green" />
+          <StatusBadge label={liveEngine ? 'Assessment Submitted · Scored on Server' : 'Assessment Completed (Demo)'} tone="green" />
+          {result?.autoSubmitted && (
+            <div className="pt-1">
+              <StatusBadge label="Auto-submitted when the timer reached 00:00" tone="amber" />
+            </div>
+          )}
           <h1 className="text-2xl font-bold text-[#101820] tracking-tight pt-1">
             {activeModule.title}
           </h1>
           <p className="text-sm text-[#65717D] leading-relaxed">
-            Your responses have been recorded in the demonstration workspace and reflected in your Skill Verification Report.
+            {liveEngine
+              ? 'Your attempt has been scored and saved to your account. Your Skill Verification Report and dashboard are updated.'
+              : 'Your responses have been recorded in the demonstration workspace and reflected in your Skill Verification Report.'}
           </p>
         </div>
 
         <div className="grid grid-cols-2 gap-4 text-left max-w-md mx-auto">
+          {result && (
+            <div className="col-span-2 bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg p-4">
+              <p className="text-xs text-[#65717D]">Score</p>
+              <p className="font-[family-name:var(--font-mono)] text-lg font-bold text-[#101820] tabular-nums mt-0.5">
+                {result.score} / {result.total} · {Math.round(result.percentage)}%
+              </p>
+            </div>
+          )}
           <div className="bg-[#F1F9FF] border border-[#D8ECFF] rounded-lg p-4">
             <p className="text-xs text-[#65717D]">Questions Answered</p>
             <p className="font-[family-name:var(--font-mono)] text-lg font-bold text-[#101820] tabular-nums mt-0.5">
-              {answeredTotal} / {activeModule.questions.length}
+              {answeredTotal} / {questionTotal}
             </p>
           </div>
           <div className="bg-[#F1F9FF] border border-[#D8ECFF] rounded-lg p-4">
@@ -490,6 +758,83 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
           </Button>
         </div>
       </section>
+
+      {result && (
+        <section className="bg-white border border-[#E6EDF4] rounded-xl p-6 space-y-5 text-left">
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold text-[#101820]">Skill Breakdown</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {Object.entries(result.skillResults).map(([skill, r]) => (
+                <div
+                  key={skill}
+                  className={`flex items-center justify-between p-3 rounded-lg border ${
+                    r.correct === r.total ? 'bg-[#F0FDF4] border-[#BBF7D0]' : 'bg-[#FFFBEB] border-[#FDE68A]'
+                  }`}
+                >
+                  <span className="text-sm font-medium text-[#101820]">{skill}</span>
+                  <span className="font-[family-name:var(--font-mono)] text-xs font-semibold tabular-nums text-[#101820]">
+                    {r.correct}/{r.total}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <h2 className="text-base font-semibold text-[#101820]">
+              {incorrect.length ? 'Review Incorrect Answers' : 'All answers correct'}
+            </h2>
+            {incorrect.map((item) => (
+              <div key={item.questionId} className="p-4 rounded-lg border border-[#E6EDF4] bg-[#F8FBFF] space-y-2">
+                <p className="text-xs font-medium text-[#65717D]">
+                  {item.type} · Skill: {item.skillTag}
+                </p>
+                <p className="text-sm font-semibold text-[#101820] leading-relaxed">{item.prompt}</p>
+                {item.codeSnippet && (
+                  <pre className="bg-white border border-[#E6EDF4] rounded p-3 text-xs overflow-x-auto font-[family-name:var(--font-mono)]">
+                    <code>{item.codeSnippet}</code>
+                  </pre>
+                )}
+                <p className="text-xs text-[#B91C1C] flex items-start gap-1.5">
+                  {item.selectedIndex === null ? (
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                  ) : (
+                    <XCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                  )}
+                  <span>
+                    Your answer:{' '}
+                    {item.selectedIndex === null ? 'Not answered' : item.options[item.selectedIndex] ?? 'Not answered'}
+                  </span>
+                </p>
+                {item.correctIndex >= 0 && (
+                  <p className="text-xs text-[#15803D] flex items-start gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>Correct answer: {item.options[item.correctIndex]}</span>
+                  </p>
+                )}
+                {item.explanation && <p className="text-xs text-[#4B5865] leading-relaxed">{item.explanation}</p>}
+              </div>
+            ))}
+            {incorrect.length > 0 && (
+              <div className="flex flex-wrap gap-3 pt-1">
+                <Button variant="outline" size="sm" onClick={() => onNavigate('/dashboard/resources')}>
+                  Free Learning Resources (NPTEL / SWAYAM)
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    setResult(null);
+                    setStage('instructions');
+                  }}
+                >
+                  Practice &amp; Retest
+                </Button>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
     </div>
   );
 };

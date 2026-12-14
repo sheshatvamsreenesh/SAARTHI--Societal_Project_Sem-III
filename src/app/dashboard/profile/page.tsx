@@ -6,15 +6,16 @@ import { ProfilePage } from '../../../views/ProfilePage';
 
 export default function DashboardProfilePage() {
   const router = useRouter();
-  const { studentProfile, setStudentProfile, profileCompletion, resumeFile } =
-    useSaarthiWorkspace();
+  const { studentProfile, saveProfile, profileCompletion, resumeFile, mode } = useSaarthiWorkspace();
 
   return (
     <ProfilePage
       profile={studentProfile}
       profileCompletion={profileCompletion}
       resumeFile={resumeFile}
-      onSaveProfile={setStudentProfile}
+      onSaveProfile={saveProfile}
+      savedMessage={mode === 'account' ? 'Profile saved to your account.' : undefined}
+      lockEmail={mode === 'account'}
       onNavigate={(path) => router.push(path)}
     />
   );

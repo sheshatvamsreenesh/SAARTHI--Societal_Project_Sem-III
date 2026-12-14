@@ -1,29 +1,19 @@
-'use client';
+import { ResumePageClient } from '../../../components/pages/ResumePageClient';
+import { resolveOpportunity } from '../../../lib/opportunities/resolve';
+import { getAccountSession } from '../../../lib/workspace/session';
 
-import { Suspense } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { useSaarthiWorkspace } from '../../../context/SaarthiWorkspaceContext';
-import { ResumeWorkflowPage } from '../../../views/ResumeWorkflowPage';
+const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
 
-function ResumeContent() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const { resumeFile, setResumeFile } = useSaarthiWorkspace();
-
-  return (
-    <ResumeWorkflowPage
-      initialOpportunityId={searchParams.get('opp') || undefined}
-      resumeFile={resumeFile}
-      onUpdateResumeFile={setResumeFile}
-      onNavigate={(path) => router.push(path)}
-    />
-  );
-}
-
-export default function DashboardResumePage() {
-  return (
-    <Suspense fallback={<div className="p-6 text-sm text-[#65717D]">Loading resume workspace...</div>}>
-      <ResumeContent />
-    </Suspense>
-  );
+export default async function DashboardResumePage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const query = await searchParams;
+  const oppId = first(query.opp);
+  const session = oppId ? await getAccountSession() : null;
+  const opportunity = oppId
+    ? await resolveOpportunity(oppId, { q: first(query.q), l: first(query.l) }, session?.supabase ?? null)
+    : undefined;
+  return <ResumePageClient initialOpportunityId={oppId ?? undefined} initialOpportunity={opportunity ?? null} />;
 }
