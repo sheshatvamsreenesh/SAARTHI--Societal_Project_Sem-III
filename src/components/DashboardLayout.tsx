@@ -102,7 +102,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           const Icon = item.icon;
           const isActive =
             item.path === '/dashboard'
-              ? currentPath === '/dashboard'
+              ? currentPath === '/dashboard' || currentPath === '/dashboard/'
               : currentPath.startsWith(item.path);
           return (
             <button

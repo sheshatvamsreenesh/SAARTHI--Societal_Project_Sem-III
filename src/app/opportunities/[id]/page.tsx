@@ -1,23 +1,15 @@
-'use client';
-
-import { useParams, useRouter } from 'next/navigation';
-import { PublicShell } from '../../../components/PublicShell';
+import { PublicOpportunityDetailClient } from '../../../components/OpportunityDetailClients';
 import { SAMPLE_OPPORTUNITIES } from '../../../data/demoData';
-import { OpportunityDetailsPage } from '../../../views/OpportunityDetailsPage';
 
-export default function PublicOpportunityDetailsPage() {
-  const params = useParams<{ id: string }>();
-  const router = useRouter();
-  const selectedOpp = SAMPLE_OPPORTUNITIES.find((o) => o.id === params?.id);
+export function generateStaticParams() {
+  return SAMPLE_OPPORTUNITIES.map((opp) => ({ id: opp.id }));
+}
 
-  return (
-    <PublicShell>
-      <OpportunityDetailsPage
-        opportunity={selectedOpp}
-        onBack={() => router.push('/opportunities')}
-        onContinueToResume={(id) => router.push(`/dashboard/resume?opp=${id}`)}
-        onStartAssessment={(modId) => router.push(`/dashboard/assessments?module=${modId}`)}
-      />
-    </PublicShell>
-  );
+export default async function PublicOpportunityDetailsPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  return <PublicOpportunityDetailClient id={id} />;
 }

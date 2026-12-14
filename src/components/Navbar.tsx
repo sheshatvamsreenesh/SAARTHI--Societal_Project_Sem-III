@@ -35,20 +35,23 @@ export const Navbar: React.FC<NavbarProps> = ({
   ];
 
   return (
-    <header className="bg-white border-b border-[#E6EDF4] sticky top-0 z-40">
-      <div className="max-w-[1160px] mx-auto px-5 sm:px-8 h-[72px] flex items-center justify-between gap-8">
+    <header className="w-full bg-white border-b border-[#E6EDF4] sticky top-0 z-40">
+      <div className="w-full px-5 sm:px-8 lg:px-12 h-[72px] flex items-center justify-between gap-6">
         {/* Zone 1: Brand wordmark */}
         <button
           type="button"
           onClick={() => handleNavClick('/')}
-          className="cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0788F9] rounded-md"
+          className="shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0788F9] rounded-md"
           aria-label="SAARTHI Home"
         >
           <BrandLogo variant="light" size="md" />
         </button>
 
         {/* Zone 2: Concise single-line nav links */}
-        <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#65717D]" aria-label="Main navigation">
+        <nav
+          className="hidden md:flex items-center justify-center gap-6 lg:gap-10 xl:gap-12 text-sm font-medium text-[#65717D]"
+          aria-label="Main navigation"
+        >
           {navItems.map((item) => {
             const isActive =
               !item.sectionId &&
