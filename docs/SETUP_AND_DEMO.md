@@ -29,7 +29,7 @@ Preview (feature branch alias):
 
 ### Live Preview test coverage
 
-Run in a real browser against the Preview, with real Supabase auth,
+Full report: `LIVE_TEST_REPORT.md`. Run in a real browser against the Preview, with real Supabase auth,
 database, storage and Jooble:
 
 - Registration, profile row, login redirect, logout.
