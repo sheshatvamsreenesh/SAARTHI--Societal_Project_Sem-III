@@ -87,7 +87,7 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode, onNavigate }) => {
   return (
     <div className="min-h-screen bg-[#EFF8FF] flex flex-col justify-between">
       {/* Top compact bar */}
-      <header className="max-w-[1240px] w-full mx-auto px-5 sm:px-8 h-[72px] flex items-center justify-between">
+      <header className="max-w-[1160px] w-full mx-auto px-5 sm:px-8 h-[72px] flex items-center justify-between">
         <button
           type="button"
           onClick={() => onNavigate('/')}

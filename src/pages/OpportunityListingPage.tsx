@@ -87,7 +87,7 @@ export const OpportunityListingPage: React.FC<OpportunityListingPageProps> = ({
   };
 
   return (
-    <div className={insideDashboard ? 'space-y-6' : 'max-w-[1240px] mx-auto px-5 sm:px-8 py-10 space-y-7'}>
+    <div className={insideDashboard ? 'space-y-6' : 'max-w-[1160px] mx-auto px-5 sm:px-8 py-10 space-y-7'}>
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div className="space-y-1.5">
