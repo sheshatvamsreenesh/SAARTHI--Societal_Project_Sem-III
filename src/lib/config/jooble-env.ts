@@ -8,6 +8,12 @@ import 'server-only';
  */
 export const JOOBLE_API_BASE_URL = 'https://in.jooble.org/api';
 
+/** Optional server-side override for staging/testing (e.g. a local mock). Defaults to the India endpoint. */
+function joobleBaseUrl(): string {
+  const override = process.env.JOOBLE_API_BASE_URL?.trim().replace(/\/+$/, '');
+  return override || JOOBLE_API_BASE_URL;
+}
+
 export function isJoobleConfigured(): boolean {
   return Boolean(process.env.JOOBLE_API_KEY?.trim());
 }
@@ -18,5 +24,5 @@ export function getJoobleEndpoint(): string {
   if (!apiKey) {
     throw new Error('Jooble is not configured. Set JOOBLE_API_KEY on the server.');
   }
-  return `${JOOBLE_API_BASE_URL}/${encodeURIComponent(apiKey)}`;
+  return `${joobleBaseUrl()}/${encodeURIComponent(apiKey)}`;
 }

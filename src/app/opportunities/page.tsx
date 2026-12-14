@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { PublicShell } from '../../components/PublicShell';
 import { CardSkeleton } from '../../components/ui/States';
+import { opportunityPath } from '../../lib/opportunities/catalog';
 import { OpportunityListingPage } from '../../views/OpportunityListingPage';
 
 function OpportunitiesContent() {
@@ -14,7 +15,7 @@ function OpportunitiesContent() {
     <OpportunityListingPage
       initialQuery={searchParams.get('q') || ''}
       initialCategory={searchParams.get('category') || ''}
-      onSelectOpportunity={(id) => router.push(`/opportunities/${id}`)}
+      onSelectOpportunity={(_id, opp) => router.push(opportunityPath(opp, '/opportunities'))}
     />
   );
 }

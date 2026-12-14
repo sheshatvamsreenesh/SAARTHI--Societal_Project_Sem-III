@@ -175,7 +175,7 @@ create table public.applications (
     'Opportunity Selected', 'Resume Matched', 'Assessment Pending', 'Assessment Completed', 'Skill Report Ready'
   )),
   eligibility_status text not null default 'Pending Resume' check (eligibility_status in (
-    'Meets Baseline Eligibility', 'Partially Eligible', 'Pending Resume'
+    'Meets Baseline Eligibility', 'Partially Eligible', 'Needs Clarification', 'Not Eligible', 'Pending Resume'
   )),
   assessment_status text not null default 'Not Started' check (assessment_status in ('Not Started', 'Scheduled', 'Completed')),
   created_at timestamptz not null default now(),
@@ -535,6 +535,35 @@ revoke all on function public.submit_assessment(uuid, jsonb) from public, anon;
 grant execute on function public.start_assessment(text, text) to authenticated;
 grant execute on function public.submit_assessment(uuid, jsonb) to authenticated;
 revoke all on function public.handle_new_user() from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Simulated subscription (demo only, no payments)
+-- Students cannot write profiles.plan directly (no column grant). This
+-- function is the only path, and it is a clearly labelled simulation.
+-- To make plans admin-only, run:
+--   revoke execute on function public.set_simulated_plan(text) from authenticated;
+-- and set plans with: update public.profiles set plan = 'premium' where email = '...';
+-- ---------------------------------------------------------------------------
+create or replace function public.set_simulated_plan(p_plan text)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'NOT_AUTHENTICATED' using errcode = '28000';
+  end if;
+  if p_plan is null or p_plan not in ('free', 'premium') then
+    raise exception 'INVALID_PLAN' using errcode = '22023';
+  end if;
+  update public.profiles set plan = p_plan, updated_at = now() where id = auth.uid();
+  return p_plan;
+end;
+$$;
+
+revoke all on function public.set_simulated_plan(text) from public, anon;
+grant execute on function public.set_simulated_plan(text) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Private resume storage

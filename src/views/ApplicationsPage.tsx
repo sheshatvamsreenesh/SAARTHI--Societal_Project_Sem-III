@@ -55,8 +55,11 @@ export const ApplicationsPage: React.FC<ApplicationsPageProps> = ({
             const eligTone =
               app.eligibilityStatus === 'Meets Baseline Eligibility'
                 ? 'green'
-                : app.eligibilityStatus === 'Partially Eligible'
+                : app.eligibilityStatus === 'Partially Eligible' ||
+                  app.eligibilityStatus === 'Needs Clarification'
                 ? 'amber'
+                : app.eligibilityStatus === 'Not Eligible'
+                ? 'red'
                 : 'neutral';
 
             return (
