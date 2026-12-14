@@ -1,0 +1,34 @@
+import 'server-only';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Opportunity } from '../../types/saarthi';
+import { findSampleOpportunity, isJoobleId } from './catalog';
+import { findJoobleOpportunity } from './jooble';
+
+export function isValidOpportunityId(id: unknown): id is string {
+  return typeof id === 'string' && (/^opp-[a-z0-9-]{1,60}$/.test(id) || isJoobleId(id));
+}
+
+/**
+ * Resolves an opportunity on the server from trusted sources only:
+ * the built-in sample catalogue, the cached Jooble search it came from,
+ * or a snapshot the student stored earlier (their own rows, via RLS).
+ * Client-submitted opportunity data is never trusted.
+ */
+export async function resolveOpportunity(
+  id: string,
+  context: { q?: string | null; l?: string | null } = {},
+  supabase?: SupabaseClient | null
+): Promise<Opportunity | undefined> {
+  if (!isValidOpportunityId(id)) return undefined;
+  const sample = findSampleOpportunity(id);
+  if (sample) return { ...sample, source: 'sample' };
+
+  if (supabase) {
+    for (const table of ['saved_opportunities', 'applications', 'eligibility_checks'] as const) {
+      const { data } = await supabase.from(table).select('opportunity').eq('opportunity_id', id).limit(1).maybeSingle();
+      if (data?.opportunity) return data.opportunity as Opportunity;
+    }
+  }
+
+  return findJoobleOpportunity(id, context.q, context.l);
+}

@@ -24,6 +24,17 @@ import {
   StudentProfile,
 } from '../types/saarthi';
 
+/** Real data for signed-in students; omitted in the Demo Student Workspace. */
+export interface DashboardAccountSummary {
+  firstName: string;
+  planLabel: string;
+  stepsDone: [boolean, boolean, boolean, boolean];
+  activity: { id: string; title: string; meta: string; target: string }[];
+  savedOpportunities: Opportunity[];
+  onSelectOpportunity: (opportunity: Opportunity) => void;
+  loadError: string | null;
+}
+
 interface DashboardOverviewProps {
   studentProfile: StudentProfile;
   profileCompletion: number;
@@ -33,6 +44,7 @@ interface DashboardOverviewProps {
   skillReport: SkillVerificationEntry[];
   resumeFile: ResumeFileDetails | null;
   onNavigate: (path: string) => void;
+  account?: DashboardAccountSummary;
 }
 
 export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
@@ -44,6 +56,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   skillReport,
   resumeFile,
   onNavigate,
+  account,
 }) => {
   const workflowStages = [
     {
@@ -71,6 +84,11 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       actionPath: '/dashboard/skill-report',
     },
   ];
+  if (account) {
+    workflowStages.forEach((stage, i) => {
+      stage.done = account.stepsDone[i];
+    });
+  }
 
   const demonstratedCount = skillReport.filter(
     (s) => s.demonstrationLevel === 'Demonstrated'
@@ -83,9 +101,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   ).length;
 
   const upcomingAssessments = assessments.filter((a) => a.status !== 'Completed');
-  const recommendedOpportunities = opportunities.slice(0, 3);
+  const recommendedOpportunities =
+    account && account.savedOpportunities.length ? account.savedOpportunities.slice(0, 3) : opportunities.slice(0, 3);
 
-  const recentActivity = [
+  const demoActivity = [
     {
       id: 'act-1',
       title: 'SQL, Data Analysis & Reasoning Module marked completed (Demo)',
@@ -107,6 +126,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       target: '/dashboard/resume',
     },
   ];
+  const recentActivity = account ? account.activity : demoActivity;
 
   return (
     <div className="space-y-7">
@@ -114,11 +134,18 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       <section className="bg-[#EFF8FF] border border-[#D8ECFF] rounded-xl p-6 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
         <div className="space-y-1.5">
           <h1 className="text-2xl sm:text-3xl font-bold text-[#101820] tracking-tight">
-            Welcome back, Student!
+            Welcome back, {account ? account.firstName || 'Student' : 'Student'}!
           </h1>
           <p className="text-sm sm:text-base text-[#65717D]">
-            Explore opportunities and track your career readiness. Demonstration workspace for {studentProfile.fullName}.
+            {account
+              ? `Explore opportunities and track your career readiness. Plan: ${account.planLabel}.`
+              : `Explore opportunities and track your career readiness. Demonstration workspace for ${studentProfile.fullName}.`}
           </p>
+          {account?.loadError && (
+            <p role="alert" className="text-xs text-[#B91C1C]">
+              {account.loadError}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-3 shrink-0">
           <Button variant="outline" size="sm" onClick={() => onNavigate('/dashboard/resume')}>
@@ -176,7 +203,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               </div>
               <p className="text-sm font-semibold text-[#101820]">{stage.label}</p>
               <p className="text-xs text-[#65717D] mt-1">
-                {stage.done ? 'Completed in demo' : 'Ready to proceed'}
+                {stage.done ? (account ? 'Completed' : 'Completed in demo') : 'Ready to proceed'}
               </p>
             </button>
           ))}
@@ -205,7 +232,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           </div>
           <div className="flex items-center justify-between pt-2 border-t border-[#E6EDF4]">
             <span className="text-xs text-[#65717D]">
-              {studentProfile.degree} · {studentProfile.branch}
+              {[studentProfile.degree, studentProfile.branch].filter(Boolean).join(' · ') || 'Add your education details'}
             </span>
             <button
               type="button"
@@ -221,7 +248,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-base font-semibold text-[#101820]">Skill Readiness Summary</h2>
-              <span className="text-xs text-[#65717D]">Sample Demonstration Data</span>
+              <span className="text-xs text-[#65717D]">
+                {account ? 'From your submitted assessments' : 'Sample Demonstration Data'}
+              </span>
             </div>
             <div className="grid grid-cols-3 gap-3">
               <div className="p-3.5 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0]">
@@ -272,10 +301,14 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-lg font-semibold text-[#101820]">
-              Recommended Opportunities (Sample)
+              {account && account.savedOpportunities.length ? 'Saved Opportunities' : 'Recommended Opportunities (Sample)'}
             </h2>
             <p className="text-xs text-[#65717D]">
-              Aligned with your listed career interest in {studentProfile.careerGoal}.
+              {account
+                ? account.savedOpportunities.length
+                  ? 'Opportunities you saved, with their original source.'
+                  : 'Save opportunities from the listings to see them here.'
+                : `Aligned with your listed career interest in ${studentProfile.careerGoal}.`}
             </p>
           </div>
           <button
@@ -291,7 +324,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             <OpportunityCard
               key={opp.id}
               opportunity={opp}
-              onSelect={(id) => onNavigate(`/opportunities/${id}`)}
+              onSelect={(id) => (account ? account.onSelectOpportunity(opp) : onNavigate(`/opportunities/${id}`))}
             />
           ))}
         </div>
@@ -301,7 +334,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <section className="lg:col-span-6 bg-white border border-[#E6EDF4] rounded-xl p-6 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-[#101820]">Upcoming Assessments</h2>
+            <h2 className="text-base font-semibold text-[#101820]">
+              {account ? 'Upcoming Assessments & Retests' : 'Upcoming Assessments'}
+            </h2>
             <button
               type="button"
               onClick={() => onNavigate('/dashboard/assessments')}
@@ -341,8 +376,14 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         <section className="lg:col-span-6 bg-white border border-[#E6EDF4] rounded-xl p-6 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold text-[#101820]">Recent Activity</h2>
-            <span className="text-xs text-[#65717D]">Demo Workspace Log</span>
+            <span className="text-xs text-[#65717D]">{account ? 'Your Saved Activity' : 'Demo Workspace Log'}</span>
           </div>
+
+          {recentActivity.length === 0 && (
+            <p className="text-sm text-[#65717D]">
+              No activity yet. Upload your resume or take an assessment to get started.
+            </p>
+          )}
 
           <div className="divide-y divide-[#E6EDF4]">
             {recentActivity.map((act) => (

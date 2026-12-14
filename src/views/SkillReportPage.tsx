@@ -19,11 +19,16 @@ import { SkillVerificationEntry } from '../types/saarthi';
 interface SkillReportPageProps {
   skillReport: SkillVerificationEntry[];
   onNavigate: (path: string) => void;
+  /** Optional panel below the header (account plan & report download). */
+  headerPanel?: React.ReactNode;
+  summaryLabel?: string;
 }
 
 export const SkillReportPage: React.FC<SkillReportPageProps> = ({
   skillReport,
   onNavigate,
+  headerPanel,
+  summaryLabel = 'Assessment Summary (Demonstration Workspace)',
 }) => {
   const claimedSkills = skillReport.filter((s) => s.claimedInResume);
   const demonstratedSkills = skillReport.filter(
@@ -65,11 +70,13 @@ export const SkillReportPage: React.FC<SkillReportPageProps> = ({
         </div>
       </div>
 
+      {headerPanel}
+
       {/* Assessment Summary & Simple Visualisation */}
       <section className="bg-white border border-[#E6EDF4] rounded-xl p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <h2 className="text-base font-semibold text-[#101820]">
-            Assessment Summary (Demonstration Workspace)
+            {summaryLabel}
           </h2>
           <span className="text-xs font-medium text-[#65717D]">
             {assessedTotal} of {skillReport.length} tracked skills evaluated

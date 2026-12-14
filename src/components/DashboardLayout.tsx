@@ -21,6 +21,8 @@ import { BrandLogo } from './BrandLogo';
 interface DashboardLayoutProps {
   currentPath: string;
   onNavigate: (path: string) => void;
+  /** Ends the session; falls back to returning home when not provided. */
+  onLogout?: () => void;
   studentProfile: StudentProfile;
   pageTitle: string;
   children: React.ReactNode;
@@ -29,6 +31,7 @@ interface DashboardLayoutProps {
 export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   currentPath,
   onNavigate,
+  onLogout,
   studentProfile,
   pageTitle,
   children,
@@ -156,7 +159,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       <div className="p-3 border-t border-[#E6EDF4]">
         <button
           type="button"
-          onClick={() => onNavigate('/')}
+          onClick={() => (onLogout ? onLogout() : onNavigate('/'))}
           className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium text-[#65717D] hover:bg-[#FEF2F2] hover:text-[#DC2626] transition-colors cursor-pointer whitespace-nowrap"
         >
           <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />

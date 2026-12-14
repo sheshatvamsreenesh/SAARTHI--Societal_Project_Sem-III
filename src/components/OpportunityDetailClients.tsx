@@ -1,37 +1,65 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { PublicShell } from './PublicShell';
-import { SAMPLE_OPPORTUNITIES } from '../data/demoData';
+import { trackApplication } from '../app/dashboard/actions';
+import { useSaarthiWorkspace } from '../context/SaarthiWorkspaceContext';
+import { withOpportunityContext } from '../lib/opportunities/catalog';
+import type { Opportunity } from '../types/saarthi';
 import { OpportunityDetailsPage } from '../views/OpportunityDetailsPage';
 
-export const PublicOpportunityDetailClient: React.FC<{ id: string }> = ({ id }) => {
+function resumePath(opportunity: Opportunity) {
+  return withOpportunityContext(`/dashboard/resume/?opp=${encodeURIComponent(opportunity.id)}`, opportunity);
+}
+
+function assessmentPath(moduleId: string, opportunity: Opportunity) {
+  return `/dashboard/assessments/?module=${encodeURIComponent(moduleId)}&opp=${encodeURIComponent(opportunity.id)}`;
+}
+
+export const PublicOpportunityDetailClient: React.FC<{ opportunity: Opportunity | undefined }> = ({ opportunity }) => {
   const router = useRouter();
-  const selectedOpp = SAMPLE_OPPORTUNITIES.find((o) => o.id === id);
 
   return (
     <PublicShell>
       <OpportunityDetailsPage
-        opportunity={selectedOpp}
+        opportunity={opportunity}
         onBack={() => router.push('/opportunities')}
-        onContinueToResume={(oppId) => router.push(`/dashboard/resume?opp=${oppId}`)}
-        onStartAssessment={(modId) => router.push(`/dashboard/assessments?module=${modId}`)}
+        onContinueToResume={() => opportunity && router.push(resumePath(opportunity))}
+        onStartAssessment={(modId) => opportunity && router.push(assessmentPath(modId, opportunity))}
       />
     </PublicShell>
   );
 };
 
-export const DashboardOpportunityDetailClient: React.FC<{ id: string }> = ({ id }) => {
+export const DashboardOpportunityDetailClient: React.FC<{ opportunity: Opportunity | undefined }> = ({ opportunity }) => {
   const router = useRouter();
-  const selectedOpp = SAMPLE_OPPORTUNITIES.find((o) => o.id === id);
+  const { savedOpportunityIds, toggleSavedOpportunity, mode } = useSaarthiWorkspace();
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   return (
     <OpportunityDetailsPage
-      opportunity={selectedOpp}
+      opportunity={opportunity}
       onBack={() => router.push('/dashboard/opportunities')}
-      onContinueToResume={(oppId) => router.push(`/dashboard/resume?opp=${oppId}`)}
-      onStartAssessment={(modId) => router.push(`/dashboard/assessments?module=${modId}`)}
+      onContinueToResume={async () => {
+        if (!opportunity) return;
+        // Signed-in students: record the application so the dashboard can track it.
+        if (mode === 'account') {
+          await trackApplication({
+            opportunityId: opportunity.id,
+            q: opportunity.searchKeywords,
+            l: opportunity.searchLocation,
+          });
+        }
+        router.push(resumePath(opportunity));
+      }}
+      onStartAssessment={(modId) => opportunity && router.push(assessmentPath(modId, opportunity))}
+      isSaved={opportunity ? savedOpportunityIds.has(opportunity.id) : false}
+      saveError={saveError}
+      onToggleSave={async () => {
+        if (!opportunity) return;
+        setSaveError(await toggleSavedOpportunity(opportunity));
+      }}
       insideDashboard
     />
   );

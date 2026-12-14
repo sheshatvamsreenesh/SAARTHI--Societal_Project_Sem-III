@@ -22,8 +22,12 @@ interface ProfilePageProps {
   profile: StudentProfile;
   profileCompletion: number;
   resumeFile: ResumeFileDetails | null;
-  onSaveProfile: (updated: StudentProfile) => void;
+  /** May return an error message (account mode saves to the database). */
+  onSaveProfile: (updated: StudentProfile) => void | Promise<string | null>;
   onNavigate: (path: string) => void;
+  savedMessage?: string;
+  /** Account email comes from the login and cannot be changed here. */
+  lockEmail?: boolean;
 }
 
 export const ProfilePage: React.FC<ProfilePageProps> = ({
@@ -32,6 +36,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   resumeFile,
   onSaveProfile,
   onNavigate,
+  savedMessage = 'Profile details updated in this demonstration session.',
+  lockEmail = false,
 }) => {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<StudentProfile>(profile);
@@ -40,14 +46,18 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [savedNotice, setSavedNotice] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!draft.fullName.trim() || !draft.email.trim() || !draft.institution.trim()) {
       setErrorMsg('Full name, email address, and institution are required.');
       return;
     }
     setErrorMsg('');
-    onSaveProfile(draft);
+    const saveError = await onSaveProfile(draft);
+    if (saveError) {
+      setErrorMsg(saveError);
+      return;
+    }
     setEditing(false);
     setSavedNotice(true);
     window.setTimeout(() => setSavedNotice(false), 3000);
@@ -98,7 +108,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       {savedNotice && (
         <div className="bg-[#F0FDF4] border border-[#BBF7D0] rounded-xl px-4 py-3 flex items-center gap-2.5 text-sm text-[#15803D]">
           <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>Profile details updated in this demonstration session.</span>
+          <span>{savedMessage}</span>
         </div>
       )}
 
@@ -155,6 +165,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               label="Email Address"
               type="email"
               value={draft.email}
+              readOnly={lockEmail}
+              title={lockEmail ? 'Your login email cannot be changed here.' : undefined}
               onChange={(e) => setDraft({ ...draft, email: e.target.value })}
             />
             <FormInput

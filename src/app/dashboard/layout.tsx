@@ -1,61 +1,37 @@
-'use client';
+import { redirect } from 'next/navigation';
+import { DashboardShell } from '../../components/DashboardShell';
+import { SaarthiWorkspaceProvider } from '../../context/SaarthiWorkspaceContext';
+import { getDashboardViewer } from '../../lib/auth/viewer';
+import { createSupabaseServerClient } from '../../lib/supabase/server';
+import { loadAccountWorkspace } from '../../lib/workspace/account-data';
 
-import React, { useMemo } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
-import { DashboardLayout } from '../../components/DashboardLayout';
-import { useSaarthiWorkspace } from '../../context/SaarthiWorkspaceContext';
-import { SAMPLE_OPPORTUNITIES } from '../../data/demoData';
-
-export default function DashboardRootLayout({
+/**
+ * Server-side guard for every /dashboard page (in addition to src/proxy.ts):
+ * requires a verified Supabase session or the Demo Student Workspace cookie.
+ * Signed-in students get their own data (loaded under RLS); the demo
+ * workspace keeps the in-memory sample data from the root provider.
+ */
+export default async function DashboardRootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const pathname = usePathname() || '/dashboard';
-  const router = useRouter();
-  const { studentProfile } = useSaarthiWorkspace();
+  const viewer = await getDashboardViewer();
+  if (!viewer) {
+    redirect('/login/?next=%2Fdashboard%2F');
+  }
 
-  const pageTitle = useMemo(() => {
-    if (pathname === '/dashboard' || pathname === '/dashboard/') {
-      return 'Student Dashboard Overview';
+  if (viewer.kind === 'account') {
+    const supabase = await createSupabaseServerClient();
+    const snapshot = supabase ? await loadAccountWorkspace(supabase, viewer) : null;
+    if (snapshot) {
+      return (
+        <SaarthiWorkspaceProvider account={snapshot}>
+          <DashboardShell viewer={viewer}>{children}</DashboardShell>
+        </SaarthiWorkspaceProvider>
+      );
     }
-    if (pathname === '/dashboard/opportunities') {
-      return 'Find Opportunities';
-    }
-    if (pathname.startsWith('/dashboard/opportunities/')) {
-      const oppId = pathname.replace('/dashboard/opportunities/', '');
-      const selectedOpp = SAMPLE_OPPORTUNITIES.find((o) => o.id === oppId);
-      return selectedOpp ? selectedOpp.title : 'Opportunity Details';
-    }
-    if (pathname.startsWith('/dashboard/applications')) {
-      return 'My Applications';
-    }
-    if (pathname.startsWith('/dashboard/resume')) {
-      return 'Resume Upload & Eligibility Analysis';
-    }
-    if (pathname.startsWith('/dashboard/assessments')) {
-      return 'Skill Assessments';
-    }
-    if (pathname.startsWith('/dashboard/skill-report')) {
-      return 'My Skill Verification Report';
-    }
-    if (pathname.startsWith('/dashboard/resources')) {
-      return 'Learning Resources';
-    }
-    if (pathname.startsWith('/dashboard/profile')) {
-      return 'Student Profile';
-    }
-    return 'Student Dashboard Overview';
-  }, [pathname]);
+  }
 
-  return (
-    <DashboardLayout
-      currentPath={pathname}
-      onNavigate={(path) => router.push(path)}
-      studentProfile={studentProfile}
-      pageTitle={pageTitle}
-    >
-      {children}
-    </DashboardLayout>
-  );
+  return <DashboardShell viewer={viewer}>{children}</DashboardShell>;
 }

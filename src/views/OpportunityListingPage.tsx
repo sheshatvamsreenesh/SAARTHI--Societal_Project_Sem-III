@@ -1,17 +1,35 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Filter, RotateCcw, Search } from 'lucide-react';
 import { OpportunityCard } from '../components/OpportunityCard';
 import { Button } from '../components/ui/Buttons';
 import { CardSkeleton, EmptyState } from '../components/ui/States';
 import { OPPORTUNITY_CATEGORIES, SAMPLE_OPPORTUNITIES } from '../data/demoData';
+import type { Opportunity } from '../types/saarthi';
 
 interface OpportunityListingPageProps {
   initialQuery?: string;
   initialCategory?: string;
-  onSelectOpportunity: (id: string) => void;
+  onSelectOpportunity: (id: string, opportunity: Opportunity) => void;
   insideDashboard?: boolean;
+}
+
+interface LiveFeedState {
+  status: 'loading' | 'live' | 'not_configured' | 'unavailable' | 'quota_protected';
+  opportunities: Opportunity[];
+  fetchedAt: string | null;
+  message: string;
+  keywords: string;
+}
+
+const SAMPLE_WITH_SOURCE: Opportunity[] = SAMPLE_OPPORTUNITIES.map((o) => ({ ...o, source: 'sample' }));
+
+function formatRefreshed(iso: string | null): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
 export const OpportunityListingPage: React.FC<OpportunityListingPageProps> = ({
@@ -27,6 +45,51 @@ export const OpportunityListingPage: React.FC<OpportunityListingPageProps> = ({
   const [workModeFilter, setWorkModeFilter] = useState('All');
   const [skillFilter, setSkillFilter] = useState('All');
   const [isLoading, setIsLoading] = useState(false);
+  const [liveFeed, setLiveFeed] = useState<LiveFeedState>({
+    status: 'loading',
+    opportunities: [],
+    fetchedAt: null,
+    message: '',
+    keywords: '',
+  });
+
+  // Live listings come from the server-side Jooble route (cached; the key stays on the server).
+  // Searches run only on Enter to respect the daily API quota.
+  const loadLiveListings = useCallback(async (keywords: string) => {
+    setLiveFeed((prev) => ({ ...prev, status: 'loading' }));
+    try {
+      const params = new URLSearchParams();
+      if (keywords.trim()) params.set('q', keywords.trim());
+      const response = await fetch(`/api/opportunities/?${params.toString()}`, { cache: 'no-store' });
+      if (!response.ok) throw new Error('Request failed');
+      const data = (await response.json()) as Omit<LiveFeedState, 'status'> & { status: LiveFeedState['status'] };
+      setLiveFeed({
+        status: data.status,
+        opportunities: Array.isArray(data.opportunities) ? data.opportunities : [],
+        fetchedAt: data.fetchedAt ?? null,
+        message: data.message || '',
+        keywords: data.keywords || '',
+      });
+    } catch {
+      setLiveFeed({
+        status: 'unavailable',
+        opportunities: [],
+        fetchedAt: null,
+        message: 'Live listings are temporarily unavailable. Showing sample listings.',
+        keywords: '',
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadLiveListings(initialQuery);
+  }, [initialQuery, loadLiveListings]);
+
+  const allOpportunities = useMemo(
+    () => [...liveFeed.opportunities, ...SAMPLE_WITH_SOURCE],
+    [liveFeed.opportunities]
+  );
+  const liveCount = liveFeed.opportunities.length;
 
   useEffect(() => {
     setSearch(initialQuery);
@@ -37,18 +100,18 @@ export const OpportunityListingPage: React.FC<OpportunityListingPageProps> = ({
   }, [initialCategory]);
 
   const uniqueLocations = useMemo(
-    () => ['All', ...Array.from(new Set(SAMPLE_OPPORTUNITIES.map((o) => o.location)))],
-    []
+    () => ['All', ...Array.from(new Set(allOpportunities.map((o) => o.location)))],
+    [allOpportunities]
   );
 
   const uniqueSkills = useMemo(() => {
-    const all = SAMPLE_OPPORTUNITIES.flatMap((o) => [...o.mandatorySkills, ...o.preferredSkills]);
+    const all = allOpportunities.flatMap((o) => [...o.mandatorySkills, ...o.preferredSkills]);
     return ['All', ...Array.from(new Set(all)).sort()];
-  }, []);
+  }, [allOpportunities]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return SAMPLE_OPPORTUNITIES.filter((opp) => {
+    return allOpportunities.filter((opp) => {
       if (categoryFilter !== 'All' && opp.category !== categoryFilter) return false;
       if (locationFilter !== 'All' && opp.location !== locationFilter) return false;
       if (typeFilter !== 'All' && opp.type !== typeFilter) return false;
@@ -60,8 +123,10 @@ export const OpportunityListingPage: React.FC<OpportunityListingPageProps> = ({
       ) {
         return false;
       }
-      if (q) {
+      // Live results already matched the server-side keyword search.
+      if (q && !(opp.source === 'jooble' && liveFeed.keywords.toLowerCase() === q)) {
         const haystack = [
+          opp.source === 'jooble' ? opp.summary : '',
           opp.title,
           opp.company,
           opp.category,
@@ -75,7 +140,7 @@ export const OpportunityListingPage: React.FC<OpportunityListingPageProps> = ({
       }
       return true;
     });
-  }, [search, categoryFilter, locationFilter, typeFilter, workModeFilter, skillFilter]);
+  }, [allOpportunities, liveFeed.keywords, search, categoryFilter, locationFilter, typeFilter, workModeFilter, skillFilter]);
 
   const resetFilters = () => {
     setIsLoading(true);
@@ -97,11 +162,24 @@ export const OpportunityListingPage: React.FC<OpportunityListingPageProps> = ({
             Explore Career Opportunities
           </h1>
           <p className="text-sm text-[#65717D]">
-            Filter sample internships, trainee programs, and early-career roles by skill, location, and work mode.
+            {liveCount > 0
+              ? 'Filter live listings from Jooble India and sample roles by skill, location, and work mode.'
+              : 'Filter sample internships, trainee programs, and early-career roles by skill, location, and work mode.'}
           </p>
         </div>
-        <div className="text-xs font-medium text-[#65717D] font-[family-name:var(--font-mono)] tabular-nums">
-          Showing {filtered.length} of {SAMPLE_OPPORTUNITIES.length} sample listings
+        <div className="text-xs font-medium text-[#65717D] font-[family-name:var(--font-mono)] tabular-nums md:text-right space-y-1">
+          <div>
+            {liveCount > 0
+              ? `Showing ${filtered.length} of ${allOpportunities.length} listings (${liveCount} from Jooble India)`
+              : `Showing ${filtered.length} of ${SAMPLE_OPPORTUNITIES.length} sample listings`}
+          </div>
+          {liveFeed.status === 'loading' ? (
+            <div aria-live="polite">Checking for live listings…</div>
+          ) : liveCount > 0 && liveFeed.fetchedAt ? (
+            <div aria-live="polite">Jooble listings last refreshed {formatRefreshed(liveFeed.fetchedAt)}</div>
+          ) : liveFeed.message && liveFeed.status !== 'not_configured' ? (
+            <div aria-live="polite">{liveFeed.message}</div>
+          ) : null}
         </div>
       </div>
 
@@ -121,6 +199,9 @@ export const OpportunityListingPage: React.FC<OpportunityListingPageProps> = ({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void loadLiveListings(search);
+              }}
               placeholder="Search role title, company, or skill..."
               aria-label="Search opportunities"
               className="w-full bg-[#F8FBFF] border border-[#E6EDF4] focus:border-[#0788F9] focus:bg-white rounded-lg pl-10 pr-3.5 py-2.5 text-sm text-[#101820] placeholder:text-[#65717D]/80 focus:outline-none transition-colors"
@@ -242,7 +323,7 @@ export const OpportunityListingPage: React.FC<OpportunityListingPageProps> = ({
             <OpportunityCard
               key={opp.id}
               opportunity={opp}
-              onSelect={onSelectOpportunity}
+              onSelect={(id) => onSelectOpportunity(id, opp)}
             />
           ))}
         </div>

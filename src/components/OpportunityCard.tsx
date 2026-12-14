@@ -45,6 +45,13 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
           </span>
         </div>
 
+        {opportunity.source === 'jooble' && (
+          <p className="text-[11px] text-[#65717D] -mt-2 mb-4 truncate">
+            {opportunity.sourceName ? `${opportunity.sourceName} via Jooble` : 'Live listing via Jooble'} ·{' '}
+            {opportunity.stipendOrCtc}
+          </p>
+        )}
+
         {!compact && (
           <p className="text-xs text-[#65717D] line-clamp-2 leading-relaxed mb-4">
             {opportunity.summary}

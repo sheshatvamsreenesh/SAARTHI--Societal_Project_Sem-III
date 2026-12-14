@@ -1,13 +1,19 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertCircle, ArrowLeft, ArrowRight, Info, Lock, Mail, User } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { Button } from '../components/ui/Buttons';
 import { FormInput } from '../components/ui/FormInput';
+import {
+  requestPasswordReset,
+  signInWithPassword,
+  signUpWithPassword,
+  updatePassword,
+} from '../app/auth/actions';
 
 interface AuthPagesProps {
-  mode: 'login' | 'register' | 'forgot-password';
+  mode: 'login' | 'register' | 'forgot-password' | 'reset-password';
   onNavigate: (path: string) => void;
 }
 
@@ -19,6 +25,25 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode, onNavigate }) => {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [serverNotice, setServerNotice] = useState('');
+
+  // Notices passed in the URL (dashboard redirect, expired email links).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const error = params.get('error');
+    if (error === 'link_expired') {
+      setServerNotice(
+        'This password reset link is invalid or has expired. Please request a new one below and open it in this same browser.'
+      );
+    } else if (error === 'link_invalid') {
+      setServerNotice(
+        'This email link is invalid or has expired. If you have already confirmed your email, please log in below.'
+      );
+    } else if (mode === 'login' && params.get('next')) {
+      setServerNotice(
+        'Please log in to continue to your student dashboard, or open the Demo Student Workspace below.'
+      );
+    }
+  }, [mode]);
 
   const resetMessages = () => {
     setErrors({});
@@ -32,14 +57,17 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode, onNavigate }) => {
     if (mode === 'register' && fullName.trim().length < 2) {
       nextErrors.fullName = 'Please enter your full name (at least 2 characters).';
     }
-    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    if (
+      mode !== 'reset-password' &&
+      (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
+    ) {
       nextErrors.email = 'Please enter a valid email address.';
     }
     if (mode !== 'forgot-password') {
       if (password.length < 8) {
         nextErrors.password = 'Password must be at least 8 characters long.';
       }
-      if (mode === 'register' && password !== confirmPassword) {
+      if ((mode === 'register' || mode === 'reset-password') && password !== confirmPassword) {
         nextErrors.confirmPassword = 'Passwords do not match.';
       }
     }
@@ -54,22 +82,41 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode, onNavigate }) => {
     setLoading(true);
     setServerNotice('');
 
-    window.setTimeout(() => {
-      setLoading(false);
-      if (mode === 'login') {
-        setServerNotice(
-          'Authentication service not connected: Sign-in requires a configured backend authentication endpoint. You can inspect all student features right now using the Demo Student Workspace below.'
-        );
-      } else if (mode === 'register') {
-        setServerNotice(
-          'Registration backend not connected: Account creation is validated in the UI and ready for backend API integration. Use the Demo Student Workspace below to preview the portal.'
-        );
-      } else {
-        setServerNotice(
-          'Password reset service not connected: Reset email delivery requires an active backend authentication provider.'
-        );
+    void submitToAuthService();
+  };
+
+  const submitToAuthService = async () => {
+    try {
+      const result =
+        mode === 'login'
+          ? await signInWithPassword({
+              email,
+              password,
+              next: new URLSearchParams(window.location.search).get('next') ?? undefined,
+            })
+          : mode === 'register'
+          ? await signUpWithPassword({ fullName, email, password })
+          : mode === 'forgot-password'
+          ? await requestPasswordReset({ email })
+          : await updatePassword({ password });
+
+      if (result.ok && result.redirectTo) {
+        // Full page load so the new session cookies reach the server.
+        window.location.assign(result.redirectTo);
+        return;
       }
-    }, 450);
+      setLoading(false);
+      if (result.ok && mode === 'register') {
+        setPassword('');
+        setConfirmPassword('');
+      }
+      setServerNotice(result.message ?? '');
+    } catch {
+      setLoading(false);
+      setServerNotice(
+        'Unable to reach the authentication service right now. Please try again in a moment, or continue with the Demo Student Workspace below.'
+      );
+    }
   };
 
   const title =
@@ -77,14 +124,18 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode, onNavigate }) => {
       ? 'Student Login'
       : mode === 'register'
       ? 'Create Student Account'
-      : 'Reset Your Password';
+      : mode === 'forgot-password'
+      ? 'Reset Your Password'
+      : 'Set a New Password';
 
   const subtitle =
     mode === 'login'
       ? 'Sign in to access opportunities, resume checks, and your skill verification report.'
       : mode === 'register'
       ? 'Register to begin discovering opportunities and verifying your career readiness.'
-      : 'Enter the email address associated with your SAARTHI student account.';
+      : mode === 'forgot-password'
+      ? 'Enter the email address associated with your SAARTHI student account.'
+      : 'Choose a new password for your SAARTHI student account.';
 
   return (
     <div className="min-h-screen bg-[#EFF8FF] flex flex-col justify-between">
@@ -133,6 +184,7 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode, onNavigate }) => {
               />
             )}
 
+            {mode !== 'reset-password' && (
             <FormInput
               label="Email Address"
               type="email"
@@ -146,10 +198,11 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode, onNavigate }) => {
               icon={<Mail className="w-4 h-4" />}
               autoComplete="email"
             />
+            )}
 
             {mode !== 'forgot-password' && (
               <FormInput
-                label="Password"
+                label={mode === 'reset-password' ? 'New Password' : 'Password'}
                 type="password"
                 placeholder="Minimum 8 characters"
                 value={password}
@@ -163,7 +216,7 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode, onNavigate }) => {
               />
             )}
 
-            {mode === 'register' && (
+            {(mode === 'register' || mode === 'reset-password') && (
               <FormInput
                 label="Confirm Password"
                 type="password"
@@ -211,7 +264,9 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode, onNavigate }) => {
                   ? 'Login to Account'
                   : mode === 'register'
                   ? 'Create Student Account'
-                  : 'Send Reset Instructions'}
+                  : mode === 'forgot-password'
+                  ? 'Send Reset Instructions'
+                  : 'Update Password'}
               </span>
             </Button>
           </form>
@@ -268,7 +323,7 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode, onNavigate }) => {
                   </button>
                 </p>
               )}
-              {mode === 'forgot-password' && (
+              {(mode === 'forgot-password' || mode === 'reset-password') && (
                 <p>
                   Remembered your password?{' '}
                   <button

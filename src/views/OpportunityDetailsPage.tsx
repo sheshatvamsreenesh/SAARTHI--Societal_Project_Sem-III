@@ -8,13 +8,18 @@ import {
   Building2,
   Calendar,
   CheckCircle2,
+  Bookmark,
+  BookmarkCheck,
   ClipboardCheck,
+  ExternalLink,
   MapPin,
   ShieldAlert,
+  ShieldCheck,
 } from 'lucide-react';
 import { Button } from '../components/ui/Buttons';
 import { EmptyState } from '../components/ui/States';
 import { StatusBadge } from '../components/ui/StatusBadge';
+import { CYBERCRIME_RESOURCES, safeApplyReport } from '../lib/opportunities/safe-apply';
 import { Opportunity } from '../types/saarthi';
 
 interface OpportunityDetailsPageProps {
@@ -23,6 +28,9 @@ interface OpportunityDetailsPageProps {
   onContinueToResume: (opportunityId: string) => void;
   onStartAssessment: (moduleId: string) => void;
   insideDashboard?: boolean;
+  isSaved?: boolean;
+  onToggleSave?: () => void;
+  saveError?: string | null;
 }
 
 export const OpportunityDetailsPage: React.FC<OpportunityDetailsPageProps> = ({
@@ -31,19 +39,25 @@ export const OpportunityDetailsPage: React.FC<OpportunityDetailsPageProps> = ({
   onContinueToResume,
   onStartAssessment,
   insideDashboard = false,
+  isSaved = false,
+  onToggleSave,
+  saveError = null,
 }) => {
   if (!opportunity) {
     return (
       <div className="py-16 px-5">
         <EmptyState
           title="Opportunity not found"
-          description="The selected sample opportunity could not be located. Return to the opportunities directory to browse available roles."
+          description="The selected opportunity could not be located. Live listings are refreshed periodically and may have expired. Return to the opportunities directory to browse available roles."
           actionLabel="Browse Opportunities"
           onAction={onBack}
         />
       </div>
     );
   }
+
+  const isLive = opportunity.source === 'jooble';
+  const safety = safeApplyReport(opportunity);
 
   return (
     <div className={insideDashboard ? 'space-y-6' : 'max-w-[1160px] mx-auto px-5 sm:px-8 py-10 space-y-6'}>
@@ -89,8 +103,13 @@ export const OpportunityDetailsPage: React.FC<OpportunityDetailsPageProps> = ({
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Calendar className="w-4 h-4 text-[#0788F9]" aria-hidden="true" />
-                Apply by {opportunity.deadlineLabel}
+                {isLive ? opportunity.deadlineLabel : `Apply by ${opportunity.deadlineLabel}`}
               </span>
+              {isLive && (
+                <span className="inline-flex items-center gap-1.5">
+                  {opportunity.stipendOrCtc}
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -103,14 +122,42 @@ export const OpportunityDetailsPage: React.FC<OpportunityDetailsPageProps> = ({
             <span>Apply / Continue</span>
             <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </Button>
-          <Button
-            variant="outline"
-            size="md"
-            onClick={() => onStartAssessment(opportunity.assessmentModuleId)}
-          >
-            <ClipboardCheck className="w-4 h-4 text-[#0788F9]" aria-hidden="true" />
-            <span>Preview Skill Assessment</span>
-          </Button>
+          {opportunity.assessmentModuleId && (
+            <Button
+              variant="outline"
+              size="md"
+              onClick={() => onStartAssessment(opportunity.assessmentModuleId)}
+            >
+              <ClipboardCheck className="w-4 h-4 text-[#0788F9]" aria-hidden="true" />
+              <span>Preview Skill Assessment</span>
+            </Button>
+          )}
+          {isLive && opportunity.originalUrl && (
+            <a
+              href={opportunity.originalUrl}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-[#101820] bg-white border border-[#E6EDF4] hover:border-[#0788F9] rounded-lg transition-colors"
+            >
+              <ExternalLink className="w-4 h-4 text-[#0788F9]" aria-hidden="true" />
+              <span>View Original Listing</span>
+            </a>
+          )}
+          {onToggleSave && (
+            <Button variant="outline" size="md" onClick={onToggleSave} aria-pressed={isSaved}>
+              {isSaved ? (
+                <BookmarkCheck className="w-4 h-4 text-[#0788F9]" aria-hidden="true" />
+              ) : (
+                <Bookmark className="w-4 h-4 text-[#0788F9]" aria-hidden="true" />
+              )}
+              <span>{isSaved ? 'Saved' : 'Save Opportunity'}</span>
+            </Button>
+          )}
+          {saveError && (
+            <p role="alert" className="text-xs text-[#B91C1C] max-w-[220px]">
+              {saveError}
+            </p>
+          )}
         </div>
       </section>
 
@@ -123,8 +170,15 @@ export const OpportunityDetailsPage: React.FC<OpportunityDetailsPageProps> = ({
             <p className="text-sm sm:text-base text-[#65717D] leading-relaxed">
               {opportunity.summary}
             </p>
+            {isLive && (
+              <p className="text-xs text-[#65717D]">
+                Listing excerpt from {opportunity.sourceName || 'Jooble'} via Jooble India. Read the full description on the
+                original listing before applying.
+              </p>
+            )}
           </section>
 
+          {opportunity.responsibilities.length > 0 && (
           <section className="bg-white border border-[#E6EDF4] rounded-xl p-6 sm:p-7 space-y-4">
             <h2 className="text-lg font-semibold text-[#101820]">Key Responsibilities</h2>
             <ul className="space-y-2.5">
@@ -136,6 +190,7 @@ export const OpportunityDetailsPage: React.FC<OpportunityDetailsPageProps> = ({
               ))}
             </ul>
           </section>
+          )}
 
           {/* Clearly Distinguish Mandatory Skills vs Preferred Skills */}
           <section className="bg-white border border-[#E6EDF4] rounded-xl p-6 sm:p-7 space-y-6">
@@ -157,6 +212,9 @@ export const OpportunityDetailsPage: React.FC<OpportunityDetailsPageProps> = ({
                   </h3>
                 </div>
                 <ul className="space-y-2">
+                  {opportunity.mandatorySkills.length === 0 && (
+                    <li className="text-xs text-[#65717D]">No specific skills were detected in the listing excerpt.</li>
+                  )}
                   {opportunity.mandatorySkills.map((skill) => (
                     <li
                       key={skill}
@@ -177,6 +235,9 @@ export const OpportunityDetailsPage: React.FC<OpportunityDetailsPageProps> = ({
                   </h3>
                 </div>
                 <ul className="space-y-2">
+                  {opportunity.preferredSkills.length === 0 && (
+                    <li className="text-xs text-[#65717D]">Not stated in the listing.</li>
+                  )}
                   {opportunity.preferredSkills.map((skill) => (
                     <li
                       key={skill}
@@ -197,6 +258,9 @@ export const OpportunityDetailsPage: React.FC<OpportunityDetailsPageProps> = ({
           <section className="bg-white border border-[#E6EDF4] rounded-xl p-6 space-y-4">
             <h2 className="text-base font-semibold text-[#101820]">Eligibility Criteria</h2>
             <ul className="space-y-2.5 text-sm text-[#65717D] leading-relaxed">
+              {opportunity.eligibilityCriteria.length === 0 && (
+                <li>Not stated in the listing excerpt. Check the original listing.</li>
+              )}
               {opportunity.eligibilityCriteria.map((criterion) => (
                 <li key={criterion} className="flex items-start gap-2">
                   <span className="text-[#0788F9] font-bold" aria-hidden="true">·</span>
@@ -213,6 +277,71 @@ export const OpportunityDetailsPage: React.FC<OpportunityDetailsPageProps> = ({
               </p>
               <p>
                 <strong className="text-[#101820]">Track:</strong> {opportunity.stipendOrCtc}
+              </p>
+            </div>
+          </section>
+
+          <section className="bg-white border border-[#E6EDF4] rounded-xl p-6 space-y-4" aria-labelledby="safe-apply-heading">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-[#0788F9]" aria-hidden="true" />
+              <h2 id="safe-apply-heading" className="text-base font-semibold text-[#101820]">
+                Safe Apply Check
+              </h2>
+            </div>
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-[#15803D]">What SAARTHI could confirm</p>
+              <ul className="space-y-2 text-xs text-[#4B5865] leading-relaxed">
+                {safety.facts.map((fact) => (
+                  <li key={fact.label} className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>
+                      <strong className="text-[#101820]">{fact.label}:</strong> {fact.detail}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-[#B45309]">Warnings</p>
+              {safety.warnings.length === 0 ? (
+                <p className="text-xs text-[#65717D]">No warning signs were detected in the listing text.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {safety.warnings.map((warning) => (
+                    <li
+                      key={warning.label}
+                      className={`text-xs rounded-lg border px-3 py-2 leading-relaxed ${
+                        warning.severity === 'high'
+                          ? 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+                          : 'bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]'
+                      }`}
+                    >
+                      <strong>{warning.label}.</strong> {warning.detail}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div className="pt-3 border-t border-[#E6EDF4] text-xs text-[#65717D] space-y-1.5">
+              <p>
+                These checks are indicators only and cannot guarantee that a listing is genuine or safe. Never pay a fee
+                or share OTPs, bank or Aadhaar details to get a job.
+              </p>
+              <p>
+                Report job fraud:{' '}
+                {CYBERCRIME_RESOURCES.map((r, i) => (
+                  <React.Fragment key={r.url}>
+                    {i > 0 && ' · '}
+                    <a
+                      href={r.url}
+                      target={r.url.startsWith('http') ? '_blank' : undefined}
+                      rel="noopener noreferrer"
+                      className="font-semibold text-[#0788F9] hover:text-[#0572D4]"
+                    >
+                      {r.label}
+                    </a>
+                  </React.Fragment>
+                ))}
               </p>
             </div>
           </section>
