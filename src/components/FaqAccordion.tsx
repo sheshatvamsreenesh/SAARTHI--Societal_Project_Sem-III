@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useState } from 'react';
 import { ChevronDown, Mail, MessageSquare } from 'lucide-react';
 import { LANDING_FAQS } from '../data/demoData';

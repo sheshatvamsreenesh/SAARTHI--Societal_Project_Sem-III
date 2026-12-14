@@ -11,10 +11,10 @@ import {
 } from '../types/saarthi';
 
 export const HERO_STUDENT_IMAGE =
-  '/src/assets/images/hero_indian_student_laptop_1797178155224.jpg';
+  '/images/hero_indian_student_laptop_1797178155224.jpg';
 
 export const STUDENT_AVATAR_IMAGE =
-  '/src/assets/images/student_profile_avatar_1797178154563.jpg';
+  '/images/student_profile_avatar_1797178154563.jpg';
 
 export const SAMPLE_OPPORTUNITIES: Opportunity[] = [
   {

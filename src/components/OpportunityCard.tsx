@@ -1,3 +1,5 @@
+'use client';
+
 import React from 'react';
 import { ArrowRight, MapPin } from 'lucide-react';
 import { Opportunity } from '../types/saarthi';

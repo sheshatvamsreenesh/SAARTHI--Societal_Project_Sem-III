@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useState } from 'react';
 import { AlertCircle, ArrowLeft, ArrowRight, Info, Lock, Mail, User } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';

@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useEffect, useMemo, useState } from 'react';
 import { Filter, RotateCcw, Search } from 'lucide-react';
 import { OpportunityCard } from '../components/OpportunityCard';

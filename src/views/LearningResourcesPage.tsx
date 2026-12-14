@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useMemo, useState } from 'react';
 import { BookOpen, Clock, ExternalLink } from 'lucide-react';
 import { ProgressBar } from '../components/ui/ProgressBar';

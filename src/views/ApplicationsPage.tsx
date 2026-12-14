@@ -1,3 +1,5 @@
+'use client';
+
 import React from 'react';
 import { ArrowRight, ClipboardCheck, FileBarChart2, FileSearch } from 'lucide-react';
 import { Button } from '../components/ui/Buttons';

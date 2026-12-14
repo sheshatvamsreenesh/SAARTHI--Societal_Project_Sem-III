@@ -1,3 +1,5 @@
+'use client';
+
 import React from 'react';
 import { Mail, MapPin, ShieldCheck } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';

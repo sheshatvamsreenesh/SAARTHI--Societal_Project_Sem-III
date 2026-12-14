@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useState } from 'react';
 import { Compass, Search, UserCheck } from 'lucide-react';
 import { HERO_STUDENT_IMAGE } from '../data/demoData';
