@@ -113,15 +113,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({ currentPath, onNavigat
   ];
 
   return (
-    <div className="min-h-screen bg-[#F5F8FB] lg:py-8 lg:px-8">
-      <div className="max-w-[1260px] mx-auto bg-white lg:rounded-2xl lg:shadow-[0_14px_44px_rgba(16,24,32,0.06)] border border-[#E6EDF4] overflow-hidden">
-        <Navbar
-          currentPath={currentPath}
-          onNavigate={onNavigate}
-          onScrollToSection={scrollToSection}
-        />
+    <div className="min-h-screen w-full bg-white flex flex-col overflow-x-clip">
+      <Navbar
+        currentPath={currentPath}
+        onNavigate={onNavigate}
+        onScrollToSection={scrollToSection}
+      />
 
-        <main>
+      <main className="flex-1 w-full">
           {/* C. Hero Section */}
           <HeroSection onSearch={handleHeroSearch} />
 
@@ -339,11 +338,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ currentPath, onNavigat
               </div>
             </div>
           </section>
-        </main>
+      </main>
 
-        {/* I. Deep Navy Footer */}
-        <Footer onNavigate={onNavigate} onScrollToSection={scrollToSection} />
-      </div>
+      {/* I. Deep Navy Footer */}
+      <Footer onNavigate={onNavigate} onScrollToSection={scrollToSection} />
 
       {/* Contact Inquiry Modal */}
       {contactOpen && (
