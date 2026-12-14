@@ -3,6 +3,28 @@
 This guide covers everything needed after the auth setup in
 [`SUPABASE_AUTH_SETUP.md`](./SUPABASE_AUTH_SETUP.md).
 
+## 0. Current setup status (14 Dec 2026)
+
+| Item | Status |
+| --- | --- |
+| Both migrations run in the Supabase SQL Editor | Done (by project owner) |
+| Assessment modules and question bank populated | Done |
+| Site URL `https://saarthi-societalproject.vercel.app`, redirect URL `https://saarthi-societalproject.vercel.app/**` | Done |
+| Sign-ups enabled, email confirmation disabled (presentation setting) | Done |
+| Free and Premium demo accounts created and verified in `public.profiles` | Done |
+| Vercel **Preview** env: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `JOOBLE_API_KEY` | Done |
+| Vercel **Production** env | Only the publishable key is set. `NEXT_PUBLIC_SUPABASE_URL` and `JOOBLE_API_KEY` must be added before a Production deploy. |
+| Production deploy / merge to `main` | Not done (awaiting approval) |
+
+Preview (feature branch alias):
+`https://saarthi-societal-project-sem-iii-git-5df956-ssreenesh1529-3989.vercel.app`
+
+> Preview deployments use their own `*.vercel.app` URL. Supabase redirects
+> (password reset links) only go to URLs in the Redirect URL list, so add
+> `https://saarthi-societal-project-sem-iii-git-5df956-ssreenesh1529-3989.vercel.app/**`
+> as well if you want to test password reset on the Preview. Login and
+> registration do not need it.
+
 ## 1. Environment variables
 
 | Variable | Where | Purpose |
