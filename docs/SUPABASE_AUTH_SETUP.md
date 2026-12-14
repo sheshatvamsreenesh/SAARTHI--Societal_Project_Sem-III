@@ -99,3 +99,5 @@ to request a new link.
 - [ ] Site URL and Redirect URLs configured
 - [ ] Logged in and out once on the deployed site with each demo account
 - [ ] Demo Student Workspace button tested as a fallback
+
+> Next: run the database migrations and follow the presentation checklist in [`SETUP_AND_DEMO.md`](./SETUP_AND_DEMO.md).

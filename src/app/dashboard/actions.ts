@@ -103,7 +103,10 @@ export async function setOpportunitySaved(input: {
   if (!opportunity) return { ok: false, error: 'This listing is no longer available to save. Refresh the listings and try again.' };
   const { error } = await session.supabase
     .from('saved_opportunities')
-    .upsert({ user_id: session.userId, opportunity_id: opportunity.id, opportunity: opportunitySnapshot(opportunity) });
+    .upsert(
+      { user_id: session.userId, opportunity_id: opportunity.id, opportunity: opportunitySnapshot(opportunity) },
+      { onConflict: 'user_id,opportunity_id', ignoreDuplicates: true }
+    );
   return error ? { ok: false, error: GENERIC } : { ok: true, data: undefined };
 }
 

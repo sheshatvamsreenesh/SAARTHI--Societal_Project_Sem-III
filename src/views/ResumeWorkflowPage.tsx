@@ -185,7 +185,12 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
   );
 
   /** The real resume in use, if any: the student's latest stored resume, or a PDF analysed in the demo workspace. */
-  const realResume: ResumeRecord | null = isAccount ? account?.resumes[0] ?? null : demoUpload?.resume ?? null;
+  const [justUploaded, setJustUploaded] = useState<ResumeRecord | null>(null);
+  const realResume: ResumeRecord | null = isAccount
+    ? justUploaded && !account?.resumes.some((r) => r.id === justUploaded.id)
+      ? justUploaded
+      : account?.resumes[0] ?? null
+    : demoUpload?.resume ?? null;
   const usingSampleResume = !realResume && !isAccount && Boolean(resumeFile?.isSample);
 
   const extractedData: ExtractedResumeData | null = useMemo(() => {
@@ -337,6 +342,7 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
       setUploadProgress(100);
       const resume = data.resume as ResumeRecord;
       if (data.stored) {
+        setJustUploaded(resume);
         onUpdateResumeFile(resumeFileDetails(resume));
         refreshAccount();
       } else {
@@ -367,6 +373,7 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
       refreshAccount();
     }
     setDemoUpload(null);
+    setJustUploaded(null);
     onUpdateResumeFile(null);
     setUploadProgress(0);
   };
