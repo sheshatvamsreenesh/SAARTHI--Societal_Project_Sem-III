@@ -13,7 +13,9 @@ This guide covers everything needed after the auth setup in
 | Sign-ups enabled, email confirmation disabled (presentation setting) | Done |
 | Free and Premium demo accounts created and verified in `public.profiles` | Done |
 | Vercel **Preview** env: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `JOOBLE_API_KEY` | Done |
-| Vercel **Production** env | Only the publishable key is set. `NEXT_PUBLIC_SUPABASE_URL` and `JOOBLE_API_KEY` must be added before a Production deploy. |
+| Vercel **Production** env | As reported by the project owner (not verifiable from the repo): only the publishable key is set. `NEXT_PUBLIC_SUPABASE_URL` and `JOOBLE_API_KEY` must be added before a Production deploy. |
+| Live integration test on the Preview (real Supabase + Jooble) | Passed, 43/43 checks (14 Dec 2026) |
+| Vercel Deployment Protection | Temporarily disabled for testing; restore it after testing |
 | Production deploy / merge to `main` | Not done (awaiting approval) |
 
 Preview (feature branch alias):
@@ -24,6 +26,34 @@ Preview (feature branch alias):
 > `https://saarthi-societal-project-sem-iii-git-5df956-ssreenesh1529-3989.vercel.app/**`
 > as well if you want to test password reset on the Preview. Login and
 > registration do not need it.
+
+### Live Preview test coverage
+
+Run in a real browser against the Preview, with real Supabase auth,
+database, storage and Jooble:
+
+- Registration, profile row, login redirect, logout.
+- Live Jooble feed, listing details, Safe Apply Check, original listing link,
+  saving a listing (persists after reload).
+- Resume PDF upload to private storage, text extraction, evidence-based
+  eligibility for two roles, clarifications, signed-URL file access (the same
+  path without a signature is refused).
+- Server-scored assessment (no answer key sent to the browser), timer,
+  explanations, Free 3-per-day limit, simulated Premium, PDF report (403 on Free).
+- A second account sees none of the first account's data.
+
+Checked only on the local test stack: Jooble failure fallback and back-off,
+the SQL-level RLS test suite, timer auto-submit at 00:00, screenshot comparison.
+
+Test accounts created by the live run use `saarthi.livetest.*@example.com`.
+Remove them in the Supabase SQL Editor (this also removes their rows):
+
+```sql
+delete from auth.users where email like 'saarthi.livetest.%@example.com';
+```
+
+Their uploaded PDFs remain under `resumes/<user id>/` in Storage; delete those
+folders in the Storage UI.
 
 ## 1. Environment variables
 
