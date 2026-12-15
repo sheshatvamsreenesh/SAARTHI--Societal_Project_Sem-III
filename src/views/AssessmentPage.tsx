@@ -10,6 +10,7 @@ import {
   Clock,
   FileBarChart2,
   Flag,
+  Lock,
   Play,
   XCircle,
 } from 'lucide-react';
@@ -34,6 +35,8 @@ export interface LiveAssessmentEngine {
   loadReview: (attemptId: string) => Promise<EngineResult<AssessmentResult>>;
   history: AssessmentAttemptSummary[];
   plan: 'free' | 'premium';
+  /** Opens the upgrade dialog (Free accounts). */
+  onUpgrade?: () => void;
 }
 
 interface AssessmentPageProps {
@@ -358,11 +361,23 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
           <section className="bg-white border border-[#E6EDF4] rounded-xl p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <h2 className="text-base font-semibold text-[#101820]">Attempt History</h2>
-              <span className="text-xs text-[#65717D]">
-                {liveEngine.plan === 'premium'
-                  ? 'Premium (simulated): unlimited retests'
-                  : 'Free plan: 3 attempts per assessment every 24 hours'}
-              </span>
+              {liveEngine.plan === 'premium' ? (
+                <span className="text-xs text-[#65717D]">Premium: unlimited retests</span>
+              ) : (
+                <span className="flex flex-wrap items-center gap-2 text-xs text-[#65717D]">
+                  <span>Free plan: 3 attempts per assessment every 24 hours</span>
+                  {liveEngine.onUpgrade && (
+                    <button
+                      type="button"
+                      onClick={liveEngine.onUpgrade}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded border border-[#FDE68A] bg-[#FFFBEB] text-[#92400E] hover:bg-[#FEF3C7] cursor-pointer"
+                    >
+                      <Lock className="w-3 h-3" aria-hidden="true" />
+                      Unlimited with Premium
+                    </button>
+                  )}
+                </span>
+              )}
             </div>
             {liveEngine.history.filter((a) => a.status === 'submitted').length === 0 ? (
               <p className="text-sm text-[#65717D]">No submitted attempts yet. Your scored attempts will appear here.</p>

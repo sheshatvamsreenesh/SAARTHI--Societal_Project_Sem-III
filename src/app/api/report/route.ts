@@ -6,8 +6,9 @@ import { getAccountSession } from '../../../lib/workspace/session';
 export const runtime = 'nodejs';
 
 /**
- * Downloadable PDF progress report. Premium (simulated) feature: the plan is
- * read from the database on every request, never from the client.
+ * Downloadable PDF progress report. Premium feature (Premium plan or an
+ * unexpired trial): the plan is read from the database on every request,
+ * never from the client.
  */
 export async function GET() {
   const session = await getAccountSession();
@@ -18,8 +19,13 @@ export async function GET() {
   if (snapshot.loadError) {
     return NextResponse.json({ error: snapshot.loadError }, { status: 503 });
   }
+  // snapshot.plan is read from the database on this request and includes an unexpired
+  // trial, so an ended trial is refused here without any scheduled job.
   if (snapshot.plan !== 'premium') {
-    return NextResponse.json({ error: 'The PDF report is a Premium (simulated) feature.' }, { status: 403 });
+    return NextResponse.json(
+      { error: 'The PDF report is a Premium feature. Start the 3-day free trial or upgrade in your dashboard.' },
+      { status: 403 }
+    );
   }
   const pdf = await buildProgressReport(snapshot);
   const date = new Date().toISOString().slice(0, 10);

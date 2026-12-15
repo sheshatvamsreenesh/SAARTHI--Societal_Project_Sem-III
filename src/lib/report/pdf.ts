@@ -84,7 +84,7 @@ export async function buildProgressReport(snapshot: AccountWorkspaceSnapshot): P
   w.text('Skill Verification & Eligibility Report', { size: 14, bold: true, gap: 6 });
   w.text(`Student: ${p.fullName || 'Not provided'}  |  Email: ${p.email}`, { color: MUTED });
   w.text(`Education: ${[p.degree, p.branch, p.institution].filter(Boolean).join(', ') || 'Not provided'}`, { color: MUTED });
-  w.text(`Generated: ${formatDateTime(new Date().toISOString())} IST  |  Plan: ${snapshot.plan === 'premium' ? 'Premium (simulated)' : 'Free'}`, { color: MUTED, gap: 6 });
+  w.text(`Generated: ${formatDateTime(new Date().toISOString())} IST  |  Plan: ${snapshot.planAccess?.source === 'trial' ? 'Premium trial' : snapshot.plan === 'premium' ? 'Premium (demo)' : 'Free'}`, { color: MUTED, gap: 6 });
   w.text(
     'This report summarises resume-based eligibility checks and SAARTHI assessment results. It is not an employer decision and does not guarantee shortlisting.',
     { size: 9, color: MUTED }

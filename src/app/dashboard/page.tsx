@@ -6,6 +6,8 @@ import { useSaarthiWorkspace } from '../../context/SaarthiWorkspaceContext';
 import { SAMPLE_OPPORTUNITIES } from '../../data/demoData';
 import { opportunityPath } from '../../lib/opportunities/catalog';
 import { accountActivity } from '../../lib/workspace/derive';
+import { PlanPanel } from '../../components/PlanPanel';
+import { PremiumFeaturesCard } from '../../components/premium/PremiumFeaturesCard';
 import { DashboardOverview, type DashboardAccountSummary } from '../../views/DashboardOverview';
 
 export default function DashboardPage() {
@@ -18,7 +20,7 @@ export default function DashboardPage() {
     skillReport,
     resumeFile,
     account,
-    plan,
+    planAccess,
   } = useSaarthiWorkspace();
 
   const accountSummary = useMemo<DashboardAccountSummary | undefined>(() => {
@@ -26,7 +28,8 @@ export default function DashboardPage() {
     const submitted = account.attempts.some((a) => a.status === 'submitted');
     return {
       firstName: (studentProfile.fullName || '').split(/\s+/)[0],
-      planLabel: plan === 'premium' ? 'Premium (simulated)' : 'Free',
+      planLabel:
+        planAccess.source === 'premium' ? 'Premium (demo)' : planAccess.source === 'trial' ? 'Premium trial' : 'Free',
       stepsDone: [
         account.applications.length > 0 || account.saved.length > 0,
         account.eligibility.length > 0,
@@ -38,7 +41,7 @@ export default function DashboardPage() {
       onSelectOpportunity: (opp) => router.push(opportunityPath(opp, '/dashboard/opportunities')),
       loadError: account.loadError,
     };
-  }, [account, plan, router, skillReport, studentProfile.fullName]);
+  }, [account, planAccess.source, router, skillReport, studentProfile.fullName]);
 
   return (
     <DashboardOverview
@@ -51,6 +54,14 @@ export default function DashboardPage() {
       resumeFile={resumeFile}
       onNavigate={(path) => router.push(path)}
       account={accountSummary}
+      planSection={
+        account ? (
+          <div className="space-y-4">
+            <PlanPanel />
+            <PremiumFeaturesCard onNavigate={(path) => router.push(path)} />
+          </div>
+        ) : undefined
+      }
     />
   );
 }

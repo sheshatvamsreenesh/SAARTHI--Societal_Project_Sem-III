@@ -4,7 +4,10 @@ import { SAMPLE_LEARNING_RESOURCES } from '../../data/demoData';
 import { applicationEligibilityStatus, analyseEligibility, summarise } from '../../lib/eligibility/engine';
 import { opportunitySnapshot } from '../../lib/opportunities/catalog';
 import { isValidOpportunityId, resolveOpportunity } from '../../lib/opportunities/resolve';
-import { mapEligibility } from '../../lib/workspace/account-data';
+import { FREE_LIMITS } from '../../lib/plans/config';
+import { getPlanAccess } from '../../lib/plans/server';
+import { buildCareerPlan, type CareerPlan } from '../../lib/recommendations/career-plan';
+import { loadAccountWorkspace, mapEligibility } from '../../lib/workspace/account-data';
 import { getAccountSession } from '../../lib/workspace/session';
 import type {
   AssessmentResult,
@@ -23,7 +26,9 @@ import type {
  * Row Level Security keeps each student to their own rows.
  */
 
-export type ActionResult<T = undefined> = { ok: true; data: T; error?: undefined } | { ok: false; error: string; data?: undefined };
+export type ActionResult<T = undefined> =
+  | { ok: true; data: T; error?: undefined; code?: undefined }
+  | { ok: false; error: string; data?: undefined; /** 'PREMIUM_REQUIRED': the UI offers the upgrade dialog. */ code?: 'PREMIUM_REQUIRED' };
 
 const NOT_SIGNED_IN = 'Your session has expired. Please log in again.';
 const GENERIC = 'Something went wrong while saving. Please try again.';
@@ -169,6 +174,26 @@ export async function runEligibilityCheck(input: {
     .maybeSingle();
   const clarifications = (previous?.clarifications ?? {}) as Record<string, string>;
 
+  // Free plan: a limited number of NEW checks per 24 hours. Re-checking a listing
+  // already checked is always allowed. Plan and trial are read from the database here.
+  if (!previous) {
+    const access = await getPlanAccess(session);
+    if (access.plan !== 'premium') {
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const { count } = await session.supabase
+        .from('eligibility_checks')
+        .select('id', { count: 'exact', head: true })
+        .gte('created_at', since);
+      if ((count ?? 0) >= FREE_LIMITS.eligibilityChecksPerDay) {
+        return {
+          ok: false,
+          code: 'PREMIUM_REQUIRED',
+          error: `Free plan limit reached: ${FREE_LIMITS.eligibilityChecksPerDay} new eligibility checks in 24 hours. Results you already have stay available. Premium (or the 3-day free trial) removes this limit.`,
+        };
+      }
+    }
+  }
+
   const analysis = analyseEligibility(opportunity, resume.extracted_text ?? '', resume.parsed as ParsedResume, clarifications);
   const kept = Object.fromEntries(
     Object.entries(clarifications).filter(([id]) => analysis.requirements.some((r) => r.id === id && r.status === 'Unclear'))
@@ -311,8 +336,7 @@ export async function setLearningStatus(resourceId: string, status: LearningReso
 /* ------------------------------ Assessments ------------------------------- */
 
 const ASSESSMENT_ERRORS: Record<string, string> = {
-  ATTEMPT_LIMIT_REACHED:
-    'Free plan limit reached: 3 attempts per assessment in 24 hours. Try again later or switch to the simulated Premium plan.',
+  ATTEMPT_LIMIT_REACHED: `Free plan limit reached: ${FREE_LIMITS.assessmentAttemptsPerDay} attempts per assessment in 24 hours. Try again later, or start the 3-day free trial or Premium for unlimited attempts.`,
   MODULE_NOT_FOUND: 'This assessment is not available.',
   MODULE_HAS_NO_QUESTIONS: 'This assessment has no questions yet.',
   ATTEMPT_NOT_FOUND: 'Assessment attempt not found.',
@@ -339,7 +363,10 @@ export async function startAssessmentAttempt(input: {
     p_module_id: input.moduleId,
     p_opportunity_id: opportunityId,
   });
-  if (error || !data) return { ok: false, error: assessmentError(error?.message) };
+  if (error || !data) {
+    const limit = Boolean(error?.message?.includes('ATTEMPT_LIMIT_REACHED'));
+    return { ok: false, error: assessmentError(error?.message), ...(limit ? { code: 'PREMIUM_REQUIRED' as const } : {}) };
+  }
   return { ok: true, data: data as LiveAssessmentSession };
 }
 
@@ -403,4 +430,43 @@ export async function changeSimulatedPlan(plan: SubscriptionPlan): Promise<Actio
   const { data, error } = await session.supabase.rpc('set_simulated_plan', { p_plan: plan });
   if (error) return { ok: false, error: 'The plan could not be changed. Simulated upgrades may be disabled for this project.' };
   return { ok: true, data: (data as SubscriptionPlan) ?? plan };
+}
+
+/* ------------------------------ Premium trial ----------------------------- */
+
+const TRIAL_ERRORS: Record<string, string> = {
+  TRIAL_ALREADY_USED: 'The free trial has already been used on this account.',
+  ALREADY_PREMIUM: 'Your account already has Premium.',
+  PROFILE_NOT_FOUND: 'Your profile could not be found. Please log in again.',
+};
+
+/** Starts the one-time 3-day Premium trial. Returns the trial end time. */
+export async function startPremiumTrial(): Promise<ActionResult<string>> {
+  const session = await getAccountSession();
+  if (!session) return { ok: false, error: NOT_SIGNED_IN };
+  const { data, error } = await session.supabase.rpc('start_premium_trial');
+  if (error || !data) {
+    const key = Object.keys(TRIAL_ERRORS).find((k) => error?.message?.includes(k));
+    if (key) return { ok: false, error: TRIAL_ERRORS[key] };
+    if (error?.message?.includes('start_premium_trial') || error?.code === 'PGRST202') {
+      return { ok: false, error: 'The free trial is not available yet (the database update has not been applied).' };
+    }
+    return { ok: false, error: 'The trial could not be started. Please try again.' };
+  }
+  return { ok: true, data: String(data) };
+}
+
+/* -------------------------- Career preparation plan ----------------------- */
+
+/** Premium only: recommendations built from the student's own results. Plan is checked here, on the server. */
+export async function getCareerPlan(): Promise<ActionResult<CareerPlan>> {
+  const session = await getAccountSession();
+  if (!session) return { ok: false, error: NOT_SIGNED_IN };
+  const access = await getPlanAccess(session);
+  if (access.plan !== 'premium') {
+    return { ok: false, code: 'PREMIUM_REQUIRED', error: 'The Career Preparation Plan is a Premium feature.' };
+  }
+  const snapshot = await loadAccountWorkspace(session.supabase, { userId: session.userId, email: session.email, fullName: '' });
+  if (snapshot.loadError) return { ok: false, error: snapshot.loadError };
+  return { ok: true, data: buildCareerPlan(snapshot) };
 }

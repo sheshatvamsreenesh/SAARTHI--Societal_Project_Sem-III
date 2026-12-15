@@ -22,6 +22,10 @@ interface SkillReportPageProps {
   /** Optional panel below the header (account plan & report download). */
   headerPanel?: React.ReactNode;
   summaryLabel?: string;
+  /** Shown instead of sections 3 and 4 (the detailed analysis) when they are locked. */
+  detailedLocked?: React.ReactNode;
+  /** Optional section after the four verification sections (career plan). */
+  extraSection?: React.ReactNode;
 }
 
 export const SkillReportPage: React.FC<SkillReportPageProps> = ({
@@ -29,6 +33,8 @@ export const SkillReportPage: React.FC<SkillReportPageProps> = ({
   onNavigate,
   headerPanel,
   summaryLabel = 'Assessment Summary (Demonstration Workspace)',
+  detailedLocked,
+  extraSection,
 }) => {
   const claimedSkills = skillReport.filter((s) => s.claimedInResume);
   const demonstratedSkills = skillReport.filter(
@@ -167,6 +173,10 @@ export const SkillReportPage: React.FC<SkillReportPageProps> = ({
           </div>
         </section>
 
+        {detailedLocked ? (
+          <div className="lg:col-span-2">{detailedLocked}</div>
+        ) : (
+          <>
         {/* 3. Skills Requiring Improvement */}
         <section className="bg-white border border-[#E6EDF4] rounded-xl p-6 space-y-4">
           <div className="flex items-center gap-2.5">
@@ -221,7 +231,11 @@ export const SkillReportPage: React.FC<SkillReportPageProps> = ({
             ))}
           </div>
         </section>
+          </>
+        )}
       </div>
+
+      {extraSection}
 
       {/* Recommended Learning Areas */}
       <section className="bg-[#EFF8FF] border border-[#D8ECFF] rounded-xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-5">
@@ -230,7 +244,22 @@ export const SkillReportPage: React.FC<SkillReportPageProps> = ({
             Recommended Learning Areas
           </h2>
           <p className="text-sm text-[#4B5865] leading-relaxed">
-            Focus on <strong>TypeScript Type Foundations</strong>, <strong>Asynchronous JavaScript Patterns</strong>, and <strong>Collaborative Git Workflows</strong> to close gaps identified against your target roles.
+            {needsImprovementSkills.length > 0 ? (
+              <>
+                Focus on{' '}
+                {needsImprovementSkills.slice(0, 3).map((item, i, list) => (
+                  <React.Fragment key={item.skill}>
+                    <strong>{item.skill}</strong>
+                    {i < list.length - 2 ? ', ' : i === list.length - 2 ? ' and ' : ''}
+                  </React.Fragment>
+                ))}
+                , the skills your assessments flagged for improvement.
+              </>
+            ) : demonstratedSkills.length > 0 ? (
+              'No assessed skill is flagged for improvement. Keep practising, and assess the skills not yet verified.'
+            ) : (
+              'Take an assessment to find out which skills to focus on. Learning resources are available for every skill area.'
+            )}
           </p>
         </div>
         <Button onClick={() => onNavigate('/dashboard/resources')} className="shrink-0">

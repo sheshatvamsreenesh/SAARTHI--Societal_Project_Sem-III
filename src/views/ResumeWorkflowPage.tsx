@@ -17,6 +17,7 @@ import { Button } from '../components/ui/Buttons';
 import { ProgressBar } from '../components/ui/ProgressBar';
 import { StatusBadge, type StatusTone } from '../components/ui/StatusBadge';
 import { deleteResume, getResumeFileUrl, runEligibilityCheck, saveClarification } from '../app/dashboard/actions';
+import { usePremiumGate } from '../components/premium/PremiumGate';
 import { useSaarthiWorkspace } from '../context/SaarthiWorkspaceContext';
 import { SAMPLE_EXTRACTED_RESUME, SAMPLE_OPPORTUNITIES } from '../data/demoData';
 import { analyseEligibility, OVERALL_LABELS, summarise } from '../lib/eligibility/engine';
@@ -247,6 +248,8 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
   const [serverResult, setServerResult] = useState<EligibilityResult | null>(null);
   const [analysisState, setAnalysisState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [analysisError, setAnalysisError] = useState('');
+  const [analysisLimited, setAnalysisLimited] = useState(false);
+  const { openUpgrade } = usePremiumGate();
 
   const storedResult = useMemo(
     () =>
@@ -263,6 +266,7 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
     let cancelled = false;
     setAnalysisState('loading');
     setAnalysisError('');
+    setAnalysisLimited(false);
     runEligibilityCheck({
       resumeId: realResume.id,
       opportunityId: selectedOpportunity.id,
@@ -277,6 +281,10 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
       } else {
         setAnalysisState('error');
         setAnalysisError(result.error);
+        if (result.code === 'PREMIUM_REQUIRED') {
+          setAnalysisLimited(true);
+          openUpgrade('unlimited-eligibility');
+        }
       }
     });
     return () => {
@@ -780,8 +788,13 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
               {realResume ? (
                 <>
                   {analysisState === 'error' && (
-                    <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-3.5 text-xs text-[#B91C1C] font-medium">
-                      {analysisError}
+                    <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-3.5 text-xs text-[#B91C1C] font-medium flex flex-wrap items-center justify-between gap-2">
+                      <span>{analysisError}</span>
+                      {analysisLimited && (
+                        <Button size="sm" variant="outline" onClick={() => openUpgrade('unlimited-eligibility')}>
+                          <span>See Premium</span>
+                        </Button>
+                      )}
                     </div>
                   )}
                   {realResult && (

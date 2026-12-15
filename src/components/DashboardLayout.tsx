@@ -26,6 +26,8 @@ interface DashboardLayoutProps {
   onLogout?: () => void;
   studentProfile: StudentProfile;
   pageTitle: string;
+  /** Plan indicator shown in the header (Free / Premium / trial). */
+  planBadge?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -35,6 +37,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   onLogout,
   studentProfile,
   pageTitle,
+  planBadge,
   children,
 }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -267,6 +270,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 </div>
               )}
             </div>
+
+            {planBadge}
 
             {/* Student Avatar */}
             <button

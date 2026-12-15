@@ -1,5 +1,6 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { planAccessFromProfile } from '../plans/access';
 import type {
   AccountApplication,
   AccountModuleSummary,
@@ -177,7 +178,9 @@ export async function loadAccountWorkspace(
   const modules = ((modulesRes.data ?? []) as Row[]).map(mapModule);
   const titles = new Map(modules.map((m) => [m.id, m.title]));
   const profileRow = (profileRes.data ?? null) as Row | null;
-  const plan: SubscriptionPlan = profileRow?.plan === 'premium' ? 'premium' : 'free';
+  // Effective plan, including an unexpired trial; an ended trial reads as Free.
+  const planAccess = planAccessFromProfile(profileRow);
+  const plan: SubscriptionPlan = planAccess.plan;
 
   const learning: Record<string, LearningResource['status']> = {};
   for (const row of (learningRes.data ?? []) as Row[]) {
@@ -187,6 +190,7 @@ export async function loadAccountWorkspace(
   return {
     userId: viewer.userId,
     plan,
+    planAccess,
     profile: mapProfile(profileRow, viewer.email, viewer.fullName),
     resumes: ((resumesRes.data ?? []) as Row[]).map(mapResume),
     eligibility: ((eligibilityRes.data ?? []) as Row[]).map(mapEligibility),

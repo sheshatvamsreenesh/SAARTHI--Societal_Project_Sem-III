@@ -45,6 +45,8 @@ interface DashboardOverviewProps {
   resumeFile: ResumeFileDetails | null;
   onNavigate: (path: string) => void;
   account?: DashboardAccountSummary;
+  /** Optional plan card and Premium features list (signed-in accounts). */
+  planSection?: React.ReactNode;
 }
 
 export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
@@ -57,6 +59,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   resumeFile,
   onNavigate,
   account,
+  planSection,
 }) => {
   const workflowStages = [
     {
@@ -158,6 +161,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           </Button>
         </div>
       </section>
+
+      {planSection}
 
       {/* C. Application Progress Tracker (Approved SAARTHI Workflow) */}
       <section className="bg-white border border-[#E6EDF4] rounded-xl p-6">
