@@ -141,6 +141,15 @@ select tests.check((select count(*) from public.application_reviews) = 0, 'stude
 select tests.check((select count(*) from public.company_opportunities) = 0, 'student cannot read the HR opportunities table directly');
 select tests.expect_error('select public.hr_list_candidates()', '%HR_NOT_APPROVED%', 'student cannot list candidates');
 
+select tests.expect_error($$insert into public.applications (user_id, opportunity_id, opportunity) values (auth.uid(), 'co-22222222222222222222222222222222', '{}')$$,
+  '%OPPORTUNITY_NOT_OPEN%', 'student cannot apply to a closed company opportunity');
+select tests.expect_error($$insert into public.applications (user_id, opportunity_id, opportunity) values (auth.uid(), 'co-99999999999999999999999999999999', '{}')$$,
+  '%OPPORTUNITY_NOT_OPEN%', 'student cannot apply to a non-existent company opportunity');
+select tests.expect_error($$update public.applications set opportunity_id = 'co-22222222222222222222222222222222' where id = '00000000-0000-0000-0000-0000000000e1'$$,
+  '%OPPORTUNITY_NOT_OPEN%', 'student cannot move an application onto a closed opportunity');
+insert into public.applications (user_id, opportunity_id, opportunity) values (auth.uid(), 'opp-sample-role', '{}');
+select tests.check(true, 'sample/Jooble applications are unaffected by the guard');
+
 -- Student B: resume but no application to Acme.
 select tests.login('00000000-0000-0000-0000-00000000a002');
 insert into public.resumes (id, user_id, storage_path, file_name, file_size, extracted_text, parsed)
@@ -150,6 +159,7 @@ select tests.check((select count(*) from public.applications) = 0, 'student cann
 
 -- 7. Company-scoped candidate access ---------------------------------------------
 select tests.login('00000000-0000-0000-0000-00000000b001');
+select tests.check((select created_by from public.company_opportunities where id = 'co-11111111111111111111111111111111') = auth.uid(), 'created_by is set from the session, not the client');
 select tests.check(jsonb_array_length(public.hr_list_candidates()) = 1, 'Acme sees exactly its one applicant');
 select tests.check((public.hr_list_candidates() -> 0 ->> 'candidateName') = 'Student Alpha', 'applicant name is shown to the owning company');
 select tests.check((public.hr_list_candidates() -> 0 ->> 'assessmentTotal') is not null, 'assessment score is included when completed');
@@ -182,6 +192,9 @@ select public.admin_review_company((x ->> 'id')::uuid, 'rejected', 'Could not ve
 select tests.login('00000000-0000-0000-0000-00000000b001');
 select tests.expect_error('select public.hr_list_candidates()', '%HR_NOT_APPROVED%', 'rejected company loses candidate access');
 select tests.check((select count(*) from public.company_opportunities) = 0, 'rejected company cannot read its opportunities');
+select tests.login('00000000-0000-0000-0000-00000000a002');
+select tests.expect_error($$insert into public.applications (user_id, opportunity_id, opportunity) values (auth.uid(), 'co-11111111111111111111111111111111', '{}')$$,
+  '%OPPORTUNITY_NOT_OPEN%', 'student cannot apply to a rejected company''s opportunity');
 reset role;
 set role anon;
 select tests.check(jsonb_array_length(public.public_company_opportunities()) = 0, 'rejected company''s opportunities disappear from the public listing');

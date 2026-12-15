@@ -453,6 +453,9 @@ begin
     new.created_by := old.created_by;
     new.created_at := old.created_at;
   end if;
+  if tg_op = 'INSERT' then
+    new.created_by := auth.uid();
+  end if;
   if new.status = 'published' and (tg_op = 'INSERT' or old.status <> 'published') then
     new.published_at := now();
   end if;
@@ -511,6 +514,36 @@ as $$
     and (o.application_deadline is null or o.application_deadline >= current_date)
     and (p_id is null or o.id = p_id)
 $$;
+
+-- Students may only apply to company opportunities that are currently
+-- published, by an approved company, and before the deadline. Applies to
+-- 'co-' ids only; sample and Jooble applications are unaffected. Existing rows
+-- are not checked (insert, or a change of opportunity_id, only).
+create or replace function public.applications_company_opportunity_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.opportunity_id like 'co-%' and (tg_op = 'INSERT' or new.opportunity_id is distinct from old.opportunity_id) then
+    if not exists (
+      select 1 from public.company_opportunities o
+        join public.companies c on c.id = o.company_id
+       where o.id = new.opportunity_id and o.status = 'published' and c.status = 'approved'
+         and (o.application_deadline is null or o.application_deadline >= current_date)
+    ) then
+      raise exception 'OPPORTUNITY_NOT_OPEN' using errcode = '42501';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.applications_company_opportunity_guard() from public, anon, authenticated;
+
+drop trigger if exists applications_company_opportunity_guard on public.applications;
+create trigger applications_company_opportunity_guard before insert or update of opportunity_id on public.applications
+  for each row execute function public.applications_company_opportunity_guard();
 
 -- ---------------------------------------------------------------------------
 -- Recruitment reviews: HR status + internal notes, separate from the student's
