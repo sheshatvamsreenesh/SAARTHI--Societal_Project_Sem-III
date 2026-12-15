@@ -8,7 +8,9 @@
     "build": "next build",
     "start": "next start -p 3000 -H 0.0.0.0",
     "clean": "rm -rf .next out dist",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "rm -rf .test-build && tsc -p tsconfig.test.json && echo '{\"type\":\"module\"}' > .test-build/package.json && node --import ./scripts/test-register.mjs --test .test-build/src/**/*.test.js",
+    "test:db": "bash supabase/tests/run-local.sh"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

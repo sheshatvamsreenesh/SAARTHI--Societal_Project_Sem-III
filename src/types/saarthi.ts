@@ -41,8 +41,8 @@ export interface Opportunity {
   eligibilityCriteria: string[];
   applicationInstructions: string[];
   assessmentModuleId: string;
-  /** 'sample' = built-in demonstration listing; 'jooble' = live listing from Jooble India. */
-  source?: 'sample' | 'jooble';
+  /** 'sample' = built-in demonstration listing; 'jooble' = live listing from Jooble India; 'company' = posted on SAARTHI by an approved company. */
+  source?: 'sample' | 'jooble' | 'company';
   /** Original job board or site named by the listing provider. */
   sourceName?: string;
   /** Original application / listing URL (preserved as provided). */

@@ -935,7 +935,7 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
                   )}
                 </div>
               </div>
-              {selectedOpportunity.source !== 'jooble' && (
+              {selectedOpportunity.source !== 'jooble' && selectedOpportunity.source !== 'company' && (
                 <p className="text-[11px] text-[#65717D]">This role is a SAARTHI sample listing used for demonstration.</p>
               )}
             </section>

@@ -5,6 +5,7 @@ import { AlertCircle, ArrowLeft, Lock, Mail, User } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { Button } from '../components/ui/Buttons';
 import { FormInput } from '../components/ui/FormInput';
+import { AccountTypeSwitch } from '../components/hr/AccountTypeSwitch';
 import {
   requestPasswordReset,
   signInWithPassword,
@@ -162,6 +163,9 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode, onNavigate }) => {
       {/* Auth Card */}
       <main className="flex-1 flex items-center justify-center px-5 py-10">
         <div className="w-full max-w-[460px] bg-white border border-[#E6EDF4] rounded-2xl p-7 sm:p-9 shadow-[0_12px_36px_rgba(16,24,32,0.06)]">
+          {(mode === 'login' || mode === 'register') && (
+            <AccountTypeSwitch active="student" mode={mode} onNavigate={onNavigate} />
+          )}
           <div className="mb-7 space-y-2">
             <h1 className="text-2xl font-bold text-[#101820] tracking-tight">{title}</h1>
             <p className="text-sm text-[#65717D] leading-relaxed">{subtitle}</p>

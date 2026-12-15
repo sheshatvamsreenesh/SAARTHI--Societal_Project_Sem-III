@@ -85,11 +85,27 @@ export const OpportunityListingPage: React.FC<OpportunityListingPageProps> = ({
     void loadLiveListings(initialQuery);
   }, [initialQuery, loadLiveListings]);
 
+  // Opportunities posted on SAARTHI by approved companies (HR portal). Shown first and labelled separately.
+  const [companyListings, setCompanyListings] = useState<Opportunity[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/opportunities/company/', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : { opportunities: [] }))
+      .then((data: { opportunities?: Opportunity[] }) => {
+        if (!cancelled && Array.isArray(data.opportunities)) setCompanyListings(data.opportunities);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const allOpportunities = useMemo(
-    () => [...liveFeed.opportunities, ...SAMPLE_WITH_SOURCE],
-    [liveFeed.opportunities]
+    () => [...companyListings, ...liveFeed.opportunities, ...SAMPLE_WITH_SOURCE],
+    [companyListings, liveFeed.opportunities]
   );
   const liveCount = liveFeed.opportunities.length;
+  const companyCount = companyListings.length;
 
   useEffect(() => {
     setSearch(initialQuery);
@@ -126,7 +142,7 @@ export const OpportunityListingPage: React.FC<OpportunityListingPageProps> = ({
       // Live results already matched the server-side keyword search.
       if (q && !(opp.source === 'jooble' && liveFeed.keywords.toLowerCase() === q)) {
         const haystack = [
-          opp.source === 'jooble' ? opp.summary : '',
+          opp.source === 'jooble' || opp.source === 'company' ? opp.summary : '',
           opp.title,
           opp.company,
           opp.category,
@@ -169,8 +185,13 @@ export const OpportunityListingPage: React.FC<OpportunityListingPageProps> = ({
         </div>
         <div className="text-xs font-medium text-[#65717D] font-[family-name:var(--font-mono)] tabular-nums md:text-right space-y-1">
           <div>
-            {liveCount > 0
-              ? `Showing ${filtered.length} of ${allOpportunities.length} listings (${liveCount} from Jooble India)`
+            {liveCount > 0 || companyCount > 0
+              ? `Showing ${filtered.length} of ${allOpportunities.length} listings (${[
+                  companyCount > 0 ? `${companyCount} posted on SAARTHI` : '',
+                  liveCount > 0 ? `${liveCount} from Jooble India` : '',
+                ]
+                  .filter(Boolean)
+                  .join(', ')})`
               : `Showing ${filtered.length} of ${SAMPLE_OPPORTUNITIES.length} sample listings`}
           </div>
           {liveFeed.status === 'loading' ? (

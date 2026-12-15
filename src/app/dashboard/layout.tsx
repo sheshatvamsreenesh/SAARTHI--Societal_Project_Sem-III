@@ -20,6 +20,11 @@ export default async function DashboardRootLayout({
     redirect('/login/?next=%2Fdashboard%2F');
   }
 
+  // HR accounts (registered through /hr/register) use the HR portal, not the student dashboard.
+  if (viewer.accountType === 'hr') {
+    redirect('/hr/dashboard/');
+  }
+
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
     redirect('/login/?next=%2Fdashboard%2F');
