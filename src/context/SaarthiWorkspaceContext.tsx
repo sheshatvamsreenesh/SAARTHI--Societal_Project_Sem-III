@@ -30,7 +30,7 @@ import {
   SubscriptionPlan,
 } from '../types/saarthi';
 
-/** A PDF analysed in the Demo Student Workspace (kept in memory only, never stored). */
+/** A PDF analysed without an account (kept in memory only, never stored). Unused since the demo workspace was removed. */
 export interface DemoResumeUpload {
   resume: ResumeRecord;
   text: string;
@@ -64,7 +64,7 @@ const SaarthiWorkspaceContext = createContext<SaarthiWorkspaceContextValue | nul
 
 export const SaarthiWorkspaceProvider: React.FC<{
   children: React.ReactNode;
-  /** Signed-in student's data, loaded on the server. Omitted for the Demo Student Workspace. */
+  /** Signed-in student's data, loaded on the server. Omitted on public pages (sample listings only). */
   account?: AccountWorkspaceSnapshot | null;
 }> = ({ children, account = null }) => {
   const router = useRouter();
@@ -121,7 +121,10 @@ export const SaarthiWorkspaceProvider: React.FC<{
       setStudentProfile(profile);
       if (!account) return null;
       const result = await saveProfileAction(profile);
-      if (!result.ok) return result.error;
+      if (!result.ok) {
+        setStudentProfile(account.profile);
+        return result.error;
+      }
       refreshAccount();
       return null;
     },

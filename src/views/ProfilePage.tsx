@@ -10,12 +10,12 @@ import {
   MapPin,
   Phone,
   Plus,
-  User,
   X,
 } from 'lucide-react';
 import { Button } from '../components/ui/Buttons';
 import { FormInput } from '../components/ui/FormInput';
 import { ProgressBar } from '../components/ui/ProgressBar';
+import { displayStudentName, StudentAvatar } from '../components/ui/StudentAvatar';
 import { ResumeFileDetails, StudentProfile } from '../types/saarthi';
 
 interface ProfilePageProps {
@@ -44,12 +44,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [newSkill, setNewSkill] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [savedNotice, setSavedNotice] = useState(false);
-  const [avatarFailed, setAvatarFailed] = useState(false);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!draft.fullName.trim() || !draft.email.trim() || !draft.institution.trim()) {
-      setErrorMsg('Full name, email address, and institution are required.');
+    if (draft.fullName.trim().length < 2 || !draft.email.trim()) {
+      setErrorMsg('Full name (at least 2 characters) and email address are required.');
       return;
     }
     setErrorMsg('');
@@ -115,27 +114,34 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       {/* Top Profile Header + Completion Bar */}
       <section className="bg-white border border-[#E6EDF4] rounded-xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="flex items-center gap-4">
-          <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-[#D8ECFF] bg-[#EFF8FF] flex items-center justify-center shrink-0">
-            {!avatarFailed ? (
-              <img
-                src={profile.avatarUrl}
-                alt={profile.fullName}
-                referrerPolicy="no-referrer"
-                onError={() => setAvatarFailed(true)}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <User className="w-7 h-7 text-[#0788F9]" />
-            )}
-          </div>
+          <StudentAvatar
+            src={profile.avatarUrl}
+            fullName={profile.fullName}
+            email={profile.email}
+            className="w-16 h-16 rounded-full overflow-hidden border-2 border-[#D8ECFF] bg-[#EFF8FF] flex items-center justify-center shrink-0"
+            initialsClassName="text-xl font-bold text-[#0788F9] leading-none select-none"
+            iconClassName="w-7 h-7 text-[#0788F9]"
+          />
           <div>
-            <h2 className="text-lg font-bold text-[#101820]">{profile.fullName}</h2>
-            <p className="text-sm text-[#65717D]">
-              {profile.degree} in {profile.branch} · Class of {profile.graduationYear}
-            </p>
-            <p className="text-xs text-[#0788F9] font-medium mt-0.5">
-              Target Track: {profile.careerGoal}
-            </p>
+            <h2 className="text-lg font-bold text-[#101820]">{displayStudentName(profile.fullName)}</h2>
+            {!profile.fullName.trim() && (
+              <p className="text-xs text-[#D97706] font-medium">Add your full name using Edit Profile.</p>
+            )}
+            {(profile.degree || profile.branch || profile.graduationYear) && (
+              <p className="text-sm text-[#65717D]">
+                {[
+                  [profile.degree, profile.branch].filter(Boolean).join(' in '),
+                  profile.graduationYear ? `Class of ${profile.graduationYear}` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            )}
+            {profile.careerGoal && (
+              <p className="text-xs text-[#0788F9] font-medium mt-0.5">
+                Target Track: {profile.careerGoal}
+              </p>
+            )}
           </div>
         </div>
 
@@ -159,6 +165,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             <FormInput
               label="Full Name"
               value={draft.fullName}
+              required
+              maxLength={120}
+              autoComplete="name"
               onChange={(e) => setDraft({ ...draft, fullName: e.target.value })}
             />
             <FormInput

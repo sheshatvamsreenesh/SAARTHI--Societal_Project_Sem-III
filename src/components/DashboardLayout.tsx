@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { StudentProfile } from '../types/saarthi';
 import { BrandLogo } from './BrandLogo';
+import { displayStudentName, StudentAvatar } from './ui/StudentAvatar';
 
 interface DashboardLayoutProps {
   currentPath: string;
@@ -39,7 +40,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-  const [avatarFailed, setAvatarFailed] = useState(false);
 
   const navLinks = [
     { label: 'Overview', path: '/dashboard', icon: LayoutDashboard },
@@ -204,7 +204,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             <div className="min-w-0">
               <p className="text-sm font-semibold text-[#101820] truncate">{pageTitle}</p>
               <p className="text-xs text-[#65717D] hidden sm:block truncate">
-                Student Demonstration Workspace
+                Student Workspace
               </p>
             </div>
           </div>
@@ -275,21 +275,16 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               className="flex items-center gap-2.5 pl-1 pr-2 py-1 rounded-lg hover:bg-[#F1F9FF] transition-colors cursor-pointer"
               aria-label="Open Student Profile"
             >
-              <div className="w-8 h-8 rounded-full overflow-hidden border border-[#D8ECFF] bg-[#EFF8FF] flex items-center justify-center shrink-0">
-                {!avatarFailed ? (
-                  <img
-                    src={studentProfile.avatarUrl}
-                    alt={studentProfile.fullName}
-                    referrerPolicy="no-referrer"
-                    onError={() => setAvatarFailed(true)}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <User className="w-4 h-4 text-[#0788F9]" />
-                )}
-              </div>
+              <StudentAvatar
+                src={studentProfile.avatarUrl}
+                fullName={studentProfile.fullName}
+                email={studentProfile.email}
+                className="w-8 h-8 rounded-full overflow-hidden border border-[#D8ECFF] bg-[#EFF8FF] flex items-center justify-center shrink-0"
+                initialsClassName="text-[11px] font-bold text-[#0788F9] leading-none select-none"
+                iconClassName="w-4 h-4 text-[#0788F9]"
+              />
               <span className="hidden sm:inline text-xs font-semibold text-[#101820] whitespace-nowrap">
-                {studentProfile.fullName}
+                {displayStudentName(studentProfile.fullName)}
               </span>
             </button>
           </div>

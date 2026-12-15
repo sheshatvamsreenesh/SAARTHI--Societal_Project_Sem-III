@@ -1,7 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { cookies } from 'next/headers';
 import { NextResponse, type NextRequest } from 'next/server';
-import { DEMO_COOKIE_NAME, isDemoCookieValue } from '../../../lib/auth/demo-mode';
 import { extractPdfText, looksLikePdf, MAX_RESUME_BYTES, ResumeExtractionError } from '../../../lib/resume/extract';
 import { normaliseResumeText, parseResumeText } from '../../../lib/resume/parse';
 import { mapResume } from '../../../lib/workspace/account-data';
@@ -19,16 +17,13 @@ function safeFileName(name: string): string {
 }
 
 /**
- * Resume upload. Signed-in students: the PDF is stored in their private
+ * Resume upload for signed-in students: the PDF is stored in their private
  * folder of the `resumes` bucket (Storage RLS) and the extracted text and
- * parsed fields are saved. Demo workspace: the PDF is analysed in memory and
- * nothing is stored.
+ * parsed fields are saved.
  */
 export async function POST(request: NextRequest) {
   const session = await getAccountSession();
-  const cookieStore = await cookies();
-  const isDemo = !session && isDemoCookieValue(cookieStore.get(DEMO_COOKIE_NAME)?.value);
-  if (!session && !isDemo) return fail(401, 'Please log in to upload a resume.');
+  if (!session) return fail(401, 'Please log in to upload a resume.');
 
   const declaredLength = Number(request.headers.get('content-length') || 0);
   if (declaredLength > MAX_RESUME_BYTES + 64 * 1024) return fail(413, 'The file is larger than 4 MB.');
@@ -56,25 +51,6 @@ export async function POST(request: NextRequest) {
   const text = normaliseResumeText(extracted.text);
   const parsed = parseResumeText(text);
   const fileName = safeFileName(file.name || 'resume.pdf');
-
-  if (isDemo || !session) {
-    return NextResponse.json(
-      {
-        ok: true,
-        stored: false,
-        resume: {
-          id: 'demo-upload',
-          fileName,
-          fileSize: file.size,
-          pageCount: extracted.pageCount,
-          createdAt: new Date().toISOString(),
-          parsed,
-        },
-        text,
-      },
-      { headers: { 'Cache-Control': 'no-store' } }
-    );
-  }
 
   const storagePath = `${session.userId}/${randomUUID()}.pdf`;
   const upload = await session.supabase.storage.from('resumes').upload(storagePath, bytes, {

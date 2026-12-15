@@ -20,7 +20,7 @@ Never use the **secret key** (`sb_secret_...`) or the legacy `service_role` key
 in this app. Neither is needed.
 
 If the Supabase variables are missing, the auth forms show "service not
-connected" messages and the Demo Student Workspace keeps working.
+connected" messages and the dashboard cannot be opened.
 
 ## 2. Supabase Auth settings (Dashboard → Authentication)
 
@@ -75,20 +75,18 @@ to request a new link.
 | Request | Result |
 |---|---|
 | `/dashboard/*` with a valid Supabase session | Allowed, shows the signed-in student |
-| `/dashboard/*` in Demo Student Workspace mode | Allowed, shows sample data only |
-| `/dashboard/*` with neither | Redirected to `/login/?next=...`; returns there after login |
+| `/dashboard/*` without a session | Redirected to `/login/?next=...`; returns there after login |
 
 - `src/proxy.ts` (the Next.js 16 replacement for middleware) refreshes the
   session cookies and enforces the rule above. The dashboard layout checks it
   again on the server.
 - Sessions are verified with `supabase.auth.getClaims()`, never by trusting
   cookies alone.
-- **Demo mode** is entered from "Open Demo Student Workspace", "Preview
-  Student Workspace" or "Student Workspace (Demo)". It sets an httpOnly
-  `saarthi_demo_workspace` cookie for 12 hours and never exposes a real
-  user's data. Logout leaves demo mode; a real login replaces it.
-- If Supabase is unreachable, login shows a friendly message and the Demo
-  Student Workspace still works.
+- Email and password login is the only way into the student workspace. The
+  former demo workspace (sample data without an account) has been removed;
+  "Open Student Workspace" on the home page and "Student Workspace" in the
+  footer lead to login when signed out.
+- If Supabase is unreachable, login shows a friendly message.
 
 ## 4. Presentation-day checklist
 
@@ -98,6 +96,5 @@ to request a new link.
 - [ ] "Confirm email" OFF, **or** demo accounts created with "Auto Confirm User"
 - [ ] Site URL and Redirect URLs configured
 - [ ] Logged in and out once on the deployed site with each demo account
-- [ ] Demo Student Workspace button tested as a fallback
 
 > Next: run the database migrations and follow the presentation checklist in [`SETUP_AND_DEMO.md`](./SETUP_AND_DEMO.md).

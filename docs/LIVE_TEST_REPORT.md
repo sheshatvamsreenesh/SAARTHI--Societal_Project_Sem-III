@@ -1,5 +1,8 @@
 # SAARTHI: live testing report (14 Dec 2026)
 
+> Update 15 Dec 2026: the demo workspace (check 43) has been removed on branch
+> `claude/profile-name-avatar`; email and password login is now the only way in.
+
 Tested on the Vercel **Preview** of branch `claude/focused-gauss-m7hnuw`, with
 the real Supabase project and the real Jooble India API, in a real Chromium
 browser. Production and `main` were not changed.
@@ -108,7 +111,6 @@ No open bugs were found. Limitations to be aware of:
 | Premium demo account (created by the project owner) | Premium | Verified by the owner in `public.profiles`; not logged into during testing |
 | `saarthi.livetest.a.<number>@example.com` (2 accounts) | Premium (switched during testing) | Test only; delete |
 | `saarthi.livetest.b.<number>@example.com` (2 accounts) | Free | Test only; delete |
-| Student Workspace (Demo), no login | Sample data | Works |
 
 Log in once with each demo account before presenting to confirm the password
 and plan.
@@ -157,8 +159,8 @@ During the presentation:
      click **Download PDF Report**.
    - Alternatively, click "Try Premium (simulated)" on the Free account. Click
      "Switch to Free" afterwards so it stays a Free account.
-8. **Fallback.** Log out and open **Student Workspace (Demo)** to show that the
-   app works without an account.
+8. **Logout.** Log out and click **Open Student Workspace** to show that the
+   workspace needs a login.
 
 ## 5. Remaining manual setup
 

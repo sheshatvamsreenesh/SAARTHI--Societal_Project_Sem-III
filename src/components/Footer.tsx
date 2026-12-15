@@ -78,7 +78,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onScrollToSection })
                   onClick={() => onNavigate('/dashboard')}
                   className="hover:text-white transition-colors cursor-pointer"
                 >
-                  Student Workspace (Demo)
+                  Student Workspace
                 </button>
               </li>
             </ul>

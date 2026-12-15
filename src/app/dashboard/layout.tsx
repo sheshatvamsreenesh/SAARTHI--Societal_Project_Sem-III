@@ -7,9 +7,8 @@ import { loadAccountWorkspace } from '../../lib/workspace/account-data';
 
 /**
  * Server-side guard for every /dashboard page (in addition to src/proxy.ts):
- * requires a verified Supabase session or the Demo Student Workspace cookie.
- * Signed-in students get their own data (loaded under RLS); the demo
- * workspace keeps the in-memory sample data from the root provider.
+ * requires a verified Supabase session. Signed-in students get their own
+ * data, loaded under RLS.
  */
 export default async function DashboardRootLayout({
   children,
@@ -21,17 +20,14 @@ export default async function DashboardRootLayout({
     redirect('/login/?next=%2Fdashboard%2F');
   }
 
-  if (viewer.kind === 'account') {
-    const supabase = await createSupabaseServerClient();
-    const snapshot = supabase ? await loadAccountWorkspace(supabase, viewer) : null;
-    if (snapshot) {
-      return (
-        <SaarthiWorkspaceProvider account={snapshot}>
-          <DashboardShell viewer={viewer}>{children}</DashboardShell>
-        </SaarthiWorkspaceProvider>
-      );
-    }
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) {
+    redirect('/login/?next=%2Fdashboard%2F');
   }
-
-  return <DashboardShell viewer={viewer}>{children}</DashboardShell>;
+  const snapshot = await loadAccountWorkspace(supabase, viewer);
+  return (
+    <SaarthiWorkspaceProvider account={snapshot}>
+      <DashboardShell viewer={viewer}>{children}</DashboardShell>
+    </SaarthiWorkspaceProvider>
+  );
 }
