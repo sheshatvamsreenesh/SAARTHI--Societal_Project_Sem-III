@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { Menu, X } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { Button } from './ui/Buttons';
@@ -8,31 +9,30 @@ import { Button } from './ui/Buttons';
 interface NavbarProps {
   currentPath: string;
   onNavigate: (path: string) => void;
-  onScrollToSection?: (sectionId: string) => void;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({
-  currentPath,
-  onNavigate,
-  onScrollToSection,
-}) => {
+/** The four public pages; each is its own route. */
+const NAV_ITEMS: { label: string; path: string }[] = [
+  { label: 'Home', path: '/' },
+  { label: 'Opportunities', path: '/opportunities' },
+  { label: 'How It Works', path: '/how-it-works' },
+  { label: 'About', path: '/about' },
+];
+
+/** True when `currentPath` is the item's page or one of its sub-pages (e.g. /opportunities/[id]). */
+function isActivePath(currentPath: string, itemPath: string): boolean {
+  const path = currentPath.length > 1 ? currentPath.replace(/\/+$/, '') : currentPath;
+  if (itemPath === '/') return path === '/' || path === '';
+  return path === itemPath || path.startsWith(`${itemPath}/`);
+}
+
+export const Navbar: React.FC<NavbarProps> = ({ currentPath, onNavigate }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const handleNavClick = (path: string, sectionId?: string) => {
+  const handleNavClick = (path: string) => {
     setMobileOpen(false);
-    if (sectionId && onScrollToSection) {
-      onScrollToSection(sectionId);
-      return;
-    }
     onNavigate(path);
   };
-
-  const navItems: { label: string; path: string; sectionId?: string }[] = [
-    { label: 'Home', path: '/' },
-    { label: 'Opportunities', path: '/opportunities' },
-    { label: 'How It Works', path: '/', sectionId: 'how-it-works' },
-    { label: 'About', path: '/', sectionId: 'about' },
-  ];
 
   return (
     <header className="w-full bg-white border-b border-[#E6EDF4] sticky top-0 z-40">
@@ -52,16 +52,14 @@ export const Navbar: React.FC<NavbarProps> = ({
           className="hidden md:flex items-center justify-center gap-6 lg:gap-10 xl:gap-12 text-sm font-medium text-[#65717D]"
           aria-label="Main navigation"
         >
-          {navItems.map((item) => {
-            const isActive =
-              !item.sectionId &&
-              (currentPath === item.path ||
-                (item.path === '/opportunities' && currentPath.startsWith('/opportunities')));
+          {NAV_ITEMS.map((item) => {
+            const isActive = isActivePath(currentPath, item.path);
             return (
-              <button
+              <Link
                 key={item.label}
-                type="button"
-                onClick={() => handleNavClick(item.path, item.sectionId)}
+                href={item.path}
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => setMobileOpen(false)}
                 className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors cursor-pointer ${
                   isActive
                     ? 'text-[#0788F9] border-[#0788F9]'
@@ -69,7 +67,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 }`}
               >
                 {item.label}
-              </button>
+              </Link>
             );
           })}
         </nav>
@@ -108,16 +106,24 @@ export const Navbar: React.FC<NavbarProps> = ({
       {mobileOpen && (
         <div className="md:hidden border-t border-[#E6EDF4] bg-white px-5 py-4 space-y-3">
           <nav className="flex flex-col space-y-1" aria-label="Mobile navigation">
-            {navItems.map((item) => (
-              <button
-                key={item.label}
-                type="button"
-                onClick={() => handleNavClick(item.path, item.sectionId)}
-                className="text-left px-3 py-2.5 rounded-lg text-sm font-medium text-[#101820] hover:bg-[#F1F9FF] hover:text-[#0788F9] transition-colors cursor-pointer"
-              >
-                {item.label}
-              </button>
-            ))}
+            {NAV_ITEMS.map((item) => {
+              const isActive = isActivePath(currentPath, item.path);
+              return (
+                <Link
+                  key={item.label}
+                  href={item.path}
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => setMobileOpen(false)}
+                  className={`text-left px-3 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-[#F1F9FF] text-[#0788F9]'
+                      : 'text-[#101820] hover:bg-[#F1F9FF] hover:text-[#0788F9]'
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
           </nav>
           <div className="pt-2 border-t border-[#E6EDF4] flex items-center gap-3">
             <Button

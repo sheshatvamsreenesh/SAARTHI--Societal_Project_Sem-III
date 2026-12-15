@@ -6,10 +6,9 @@ import { BrandLogo } from './BrandLogo';
 
 interface FooterProps {
   onNavigate: (path: string) => void;
-  onScrollToSection?: (sectionId: string) => void;
 }
 
-export const Footer: React.FC<FooterProps> = ({ onNavigate, onScrollToSection }) => {
+export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
   const goToCategory = (cat: string) => {
     onNavigate(`/opportunities?category=${encodeURIComponent(cat)}`);
   };
@@ -53,9 +52,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onScrollToSection })
               <li>
                 <button
                   type="button"
-                  onClick={() =>
-                    onScrollToSection ? onScrollToSection('how-it-works') : onNavigate('/')
-                  }
+                  onClick={() => onNavigate('/how-it-works')}
                   className="hover:text-white transition-colors cursor-pointer"
                 >
                   How It Works
@@ -64,9 +61,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onScrollToSection })
               <li>
                 <button
                   type="button"
-                  onClick={() =>
-                    onScrollToSection ? onScrollToSection('about') : onNavigate('/')
-                  }
+                  onClick={() => onNavigate('/about')}
                   className="hover:text-white transition-colors cursor-pointer"
                 >
                   About SAARTHI
