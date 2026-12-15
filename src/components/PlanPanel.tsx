@@ -4,26 +4,30 @@ import React, { useState } from 'react';
 import { Download, Sparkles } from 'lucide-react';
 import { changeSimulatedPlan } from '../app/dashboard/actions';
 import { useSaarthiWorkspace } from '../context/SaarthiWorkspaceContext';
+import { FREE_LIMITS } from '../lib/plans/config';
+import { PremiumLockLabel } from './premium/PremiumLock';
+import { formatTrialEnd, usePremiumGate } from './premium/PremiumGate';
 import { Button } from './ui/Buttons';
 import { StatusBadge } from './ui/StatusBadge';
 
 /**
- * Free / Premium (simulated) plan card. No payment is taken: the switch calls a
- * database function that records the plan, and Premium features are checked
- * on the server on every request.
+ * Plan card: current plan (Free, Premium demo or Premium trial with its end
+ * date), the PDF report and the upgrade entry point. No payment is taken;
+ * Premium features are checked on the server on every request.
  */
 export const PlanPanel: React.FC = () => {
-  const { plan, mode, refreshAccount } = useSaarthiWorkspace();
+  const { mode, refreshAccount } = useSaarthiWorkspace();
+  const { access, openUpgrade } = usePremiumGate();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   if (mode !== 'account') return null;
-  const isPremium = plan === 'premium';
+  const hasPremium = access.plan === 'premium';
 
-  const switchPlan = async () => {
+  const switchToFree = async () => {
     setBusy(true);
     setMessage(null);
-    const result = await changeSimulatedPlan(isPremium ? 'free' : 'premium');
+    const result = await changeSimulatedPlan('free');
     setBusy(false);
     if (!result.ok) setMessage(result.error);
     else refreshAccount();
@@ -34,12 +38,19 @@ export const PlanPanel: React.FC = () => {
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-sm font-semibold text-[#101820]">Your plan</h2>
-          <StatusBadge label={isPremium ? 'Premium (simulated)' : 'Free'} tone={isPremium ? 'green' : 'blue'} showIcon={false} />
+          <StatusBadge
+            label={access.source === 'premium' ? 'Premium (demo)' : access.source === 'trial' ? 'Premium trial' : 'Free'}
+            tone={hasPremium ? 'green' : 'blue'}
+            showIcon={false}
+          />
           <span className="text-[11px] text-[#65717D]">Demo subscription · no real payment</span>
         </div>
         <p className="text-xs text-[#65717D] leading-relaxed">
-          Free: opportunities, resume eligibility, assessments (3 attempts per assessment per day), explanations and learning
-          resources. Premium adds unlimited retests and a downloadable PDF progress report.
+          {access.source === 'trial'
+            ? `Your 3-day Premium trial ends on ${formatTrialEnd(access.trialEndsAt)}. After that your account returns to Free automatically; your results and history stay.`
+            : access.source === 'premium'
+            ? 'All Premium features are unlocked: detailed skill analysis, career preparation plan, PDF report, and unlimited assessments and eligibility checks.'
+            : `Free: opportunities, resume analysis, ${FREE_LIMITS.eligibilityChecksPerDay} new eligibility checks and ${FREE_LIMITS.assessmentAttemptsPerDay} attempts per assessment per day, learning resources and your skill summary. Premium adds the detailed skill analysis, career preparation plan, PDF report and unlimited use.`}
         </p>
         {message && (
           <p role="alert" className="text-xs text-[#B91C1C]">
@@ -48,7 +59,7 @@ export const PlanPanel: React.FC = () => {
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-        {isPremium ? (
+        {hasPremium ? (
           <a
             href="/api/report"
             className="inline-flex items-center justify-center gap-2 px-3.5 py-2 text-sm font-semibold text-white bg-[#0788F9] hover:bg-[#0572D4] rounded-lg transition-colors"
@@ -57,15 +68,22 @@ export const PlanPanel: React.FC = () => {
             <span>Download PDF Report</span>
           </a>
         ) : (
-          <Button size="sm" variant="outline" disabled title="Premium (simulated) feature">
+          <Button size="sm" variant="outline" onClick={() => openUpgrade('pdf-report')}>
             <Download className="w-4 h-4 text-[#0788F9]" aria-hidden="true" />
-            <span>PDF Report · Premium</span>
+            <span>PDF Report</span>
+            <PremiumLockLabel />
           </Button>
         )}
-        <Button size="sm" variant={isPremium ? 'outline' : 'primary'} disabled={busy} onClick={() => void switchPlan()}>
-          <Sparkles className="w-4 h-4" aria-hidden="true" />
-          <span>{busy ? 'Updating…' : isPremium ? 'Switch to Free' : 'Try Premium (simulated)'}</span>
-        </Button>
+        {access.source === 'premium' ? (
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => void switchToFree()}>
+            <span>{busy ? 'Updating…' : 'Switch to Free (demo)'}</span>
+          </Button>
+        ) : (
+          <Button size="sm" variant={access.source === 'trial' ? 'outline' : 'primary'} onClick={() => openUpgrade()}>
+            <Sparkles className="w-4 h-4" aria-hidden="true" />
+            <span>Upgrade to Premium</span>
+          </Button>
+        )}
       </div>
     </section>
   );

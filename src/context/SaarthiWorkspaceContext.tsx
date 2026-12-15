@@ -9,6 +9,7 @@ import {
   SAMPLE_SKILL_REPORT,
   SAMPLE_STUDENT_PROFILE,
 } from '../data/demoData';
+import { FREE_ACCESS, type PlanAccess } from '../lib/plans/access';
 import { saveProfile as saveProfileAction, setLearningStatus, setOpportunitySaved } from '../app/dashboard/actions';
 import {
   accountAssessments,
@@ -39,6 +40,8 @@ export interface DemoResumeUpload {
 interface SaarthiWorkspaceContextValue {
   mode: 'demo' | 'account';
   plan: SubscriptionPlan;
+  /** Effective plan with trial details (signed-in students only). */
+  planAccess: PlanAccess;
   account: AccountWorkspaceSnapshot | null;
   studentProfile: StudentProfile;
   setStudentProfile: React.Dispatch<React.SetStateAction<StudentProfile>>;
@@ -263,6 +266,7 @@ export const SaarthiWorkspaceProvider: React.FC<{
       value={{
         mode: account ? 'account' : 'demo',
         plan: account?.plan ?? 'free',
+        planAccess: account?.planAccess ?? FREE_ACCESS,
         account,
         studentProfile,
         setStudentProfile,

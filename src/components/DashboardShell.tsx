@@ -7,6 +7,8 @@ import { useSaarthiWorkspace } from '../context/SaarthiWorkspaceContext';
 import { SAMPLE_OPPORTUNITIES } from '../data/demoData';
 import type { DashboardViewer } from '../lib/auth/viewer-types';
 import { DashboardLayout } from './DashboardLayout';
+import { PlanBadge } from './premium/PlanBadge';
+import { PremiumGateProvider } from './premium/PremiumGate';
 
 /**
  * Client shell for every /dashboard page (previously app/dashboard/layout.tsx).
@@ -69,14 +71,17 @@ export function DashboardShell({
   }, [pathname, account]);
 
   return (
-    <DashboardLayout
-      currentPath={pathname}
-      onNavigate={(path) => router.push(path)}
-      onLogout={handleLogout}
-      studentProfile={studentProfile}
-      pageTitle={pageTitle}
-    >
-      {children}
-    </DashboardLayout>
+    <PremiumGateProvider>
+      <DashboardLayout
+        currentPath={pathname}
+        onNavigate={(path) => router.push(path)}
+        onLogout={handleLogout}
+        studentProfile={studentProfile}
+        pageTitle={pageTitle}
+        planBadge={<PlanBadge />}
+      >
+        {children}
+      </DashboardLayout>
+    </PremiumGateProvider>
   );
 }

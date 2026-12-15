@@ -355,7 +355,9 @@ export interface AccountApplication extends StudentApplication {
 /** Everything the dashboard needs for a signed-in student, loaded on the server under RLS. */
 export interface AccountWorkspaceSnapshot {
   userId: string;
+  /** Effective plan: 'premium' for the Premium plan or an unexpired trial (see planAccess). */
   plan: SubscriptionPlan;
+  planAccess: import('../lib/plans/access').PlanAccess;
   profile: StudentProfile;
   resumes: ResumeRecord[];
   eligibility: EligibilityResult[];
