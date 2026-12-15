@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { User } from 'lucide-react';
 
 /** The saved full name, or a neutral label when none has been saved yet. Never derived from the email. */
@@ -57,13 +57,21 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({
   iconClassName,
 }) => {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
   const showImage = isUsableImageUrl(src) && failedSrc !== src;
+
+  // An image that failed before hydration never fires onError in React, so check once mounted.
+  useEffect(() => {
+    const img = imgRef.current;
+    if (showImage && img && img.complete && img.naturalWidth === 0) setFailedSrc(src);
+  }, [showImage, src]);
   const initials = studentInitials(fullName, email);
 
   return (
     <div className={className}>
       {showImage ? (
         <img
+          ref={imgRef}
           src={src}
           alt={displayStudentName(fullName)}
           referrerPolicy="no-referrer"
