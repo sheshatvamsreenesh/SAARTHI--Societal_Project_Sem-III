@@ -204,7 +204,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             <div className="min-w-0">
               <p className="text-sm font-semibold text-[#101820] truncate">{pageTitle}</p>
               <p className="text-xs text-[#65717D] hidden sm:block truncate">
-                Student Demonstration Workspace
+                Student Workspace
               </p>
             </div>
           </div>

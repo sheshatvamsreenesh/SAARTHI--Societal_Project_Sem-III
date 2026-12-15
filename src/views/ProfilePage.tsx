@@ -127,12 +127,21 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             {!profile.fullName.trim() && (
               <p className="text-xs text-[#D97706] font-medium">Add your full name using Edit Profile.</p>
             )}
-            <p className="text-sm text-[#65717D]">
-              {profile.degree} in {profile.branch} · Class of {profile.graduationYear}
-            </p>
-            <p className="text-xs text-[#0788F9] font-medium mt-0.5">
-              Target Track: {profile.careerGoal}
-            </p>
+            {(profile.degree || profile.branch || profile.graduationYear) && (
+              <p className="text-sm text-[#65717D]">
+                {[
+                  [profile.degree, profile.branch].filter(Boolean).join(' in '),
+                  profile.graduationYear ? `Class of ${profile.graduationYear}` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            )}
+            {profile.careerGoal && (
+              <p className="text-xs text-[#0788F9] font-medium mt-0.5">
+                Target Track: {profile.careerGoal}
+              </p>
+            )}
           </div>
         </div>
 
