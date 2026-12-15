@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   ClipboardCheck,
   FileText,
-  HelpCircle,
   Info,
   RefreshCw,
   Trash2,
@@ -20,7 +19,9 @@ import { deleteResume, getResumeFileUrl, runEligibilityCheck, saveClarification 
 import { usePremiumGate } from '../components/premium/PremiumGate';
 import { useSaarthiWorkspace } from '../context/SaarthiWorkspaceContext';
 import { SAMPLE_EXTRACTED_RESUME, SAMPLE_OPPORTUNITIES } from '../data/demoData';
-import { analyseEligibility, OVERALL_LABELS, summarise } from '../lib/eligibility/engine';
+import { analyseEligibility, isCurrentEligibility, OVERALL_LABELS, summarise } from '../lib/eligibility/engine';
+import { EligibilityReport } from '../components/eligibility/EligibilityReport';
+import { ResumeDetails } from '../components/eligibility/ResumeDetails';
 import { withOpportunityContext } from '../lib/opportunities/catalog';
 import { formatFileSize, formatDateTime, resumeFileDetails } from '../lib/workspace/derive';
 import {
@@ -28,7 +29,6 @@ import {
   EligibilityResult,
   ExtractedResumeData,
   Opportunity,
-  RequirementCheck,
   ResumeFileDetails,
   ResumeRecord,
 } from '../types/saarthi';
@@ -46,99 +46,9 @@ const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 const OVERALL_TONES: Record<EligibilityOverall, StatusTone> = {
   eligible: 'green',
-  partially_eligible: 'amber',
+  partially_eligible: 'red',
   needs_clarification: 'amber',
   not_eligible: 'red',
-};
-
-const TILE_STYLES: Record<RequirementCheck['status'], { tile: string; label: string; text: string }> = {
-  Met: { tile: 'bg-[#F0FDF4] border-[#BBF7D0]', label: 'Met', text: 'text-[#15803D]' },
-  Missing: { tile: 'bg-[#FEF2F2] border-[#FECACA]', label: 'Missing', text: 'text-[#B91C1C]' },
-  Unclear: { tile: 'bg-[#FFFBEB] border-[#FDE68A]', label: 'Unclear', text: 'text-[#B45309]' },
-};
-
-const RequirementTile: React.FC<{
-  check: RequirementCheck;
-  clarification?: string;
-  onClarify?: (requirementId: string, note: string) => Promise<string | null>;
-}> = ({ check, clarification, onClarify }) => {
-  const style = TILE_STYLES[check.status];
-  const [editing, setEditing] = useState(false);
-  const [note, setNote] = useState(clarification ?? '');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const Icon = check.status === 'Met' ? CheckCircle2 : check.status === 'Missing' ? AlertTriangle : HelpCircle;
-
-  return (
-    <div className={`p-3 rounded-lg border ${style.tile} space-y-1.5`}>
-      <div className="flex items-start justify-between gap-3">
-        <span className="text-sm font-medium text-[#101820]">{check.requirement}</span>
-        <span className={`inline-flex items-center gap-1 text-xs font-semibold shrink-0 ${style.text}`}>
-          <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-          {style.label}
-        </span>
-      </div>
-      {check.evidence && (
-        <p className="text-xs text-[#4B5865] leading-relaxed">
-          <span className="font-semibold">Resume evidence:</span> “{check.evidence}”
-        </p>
-      )}
-      <p className="text-xs text-[#65717D] leading-relaxed">{check.reason}</p>
-      {check.status === 'Unclear' && clarification && !editing && (
-        <p className="text-xs text-[#101820] bg-white/70 border border-[#FDE68A] rounded px-2 py-1.5">
-          <span className="font-semibold">Clarified by student (self-declared):</span> {clarification}
-        </p>
-      )}
-      {check.status === 'Unclear' && onClarify && (
-        <div className="space-y-1.5">
-          {editing ? (
-            <>
-              <label className="sr-only" htmlFor={`clarify-${check.id}`}>
-                Clarification for {check.requirement}
-              </label>
-              <textarea
-                id={`clarify-${check.id}`}
-                value={note}
-                maxLength={400}
-                rows={2}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder="e.g. Used it in my final-year project (not listed on resume)"
-                className="w-full bg-white border border-[#E6EDF4] focus:border-[#0788F9] rounded-lg px-2.5 py-2 text-xs text-[#101820] focus:outline-none"
-              />
-              {error && <p className="text-xs text-[#B91C1C]">{error}</p>}
-              <div className="flex gap-2">
-                <Button
-                  size="sm"
-                  variant="primary"
-                  disabled={saving}
-                  onClick={async () => {
-                    setSaving(true);
-                    const err = await onClarify(check.id, note);
-                    setSaving(false);
-                    setError(err);
-                    if (!err) setEditing(false);
-                  }}
-                >
-                  {saving ? 'Saving…' : 'Save Clarification'}
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => setEditing(false)}>
-                  Cancel
-                </Button>
-              </div>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setEditing(true)}
-              className="text-xs font-semibold text-[#0788F9] hover:text-[#0572D4] cursor-pointer"
-            >
-              {clarification ? 'Edit clarification' : 'Add clarification'}
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
 };
 
 export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
@@ -251,13 +161,13 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
   const [analysisLimited, setAnalysisLimited] = useState(false);
   const { openUpgrade } = usePremiumGate();
 
-  const storedResult = useMemo(
-    () =>
-      isAccount && realResume
-        ? account?.eligibility.find((e) => e.resumeId === realResume.id && e.opportunityId === selectedOpportunity.id) ?? null
-        : null,
-    [isAccount, realResume, account, selectedOpportunity.id]
-  );
+  // Results stored by an older version of the matching engine are re-checked automatically
+  // (a re-check of a listing already checked does not count towards the Free plan limit).
+  const storedResult = useMemo(() => {
+    if (!isAccount || !realResume) return null;
+    const found = account?.eligibility.find((e) => e.resumeId === realResume.id && e.opportunityId === selectedOpportunity.id) ?? null;
+    return found && isCurrentEligibility(found.requirements) ? found : null;
+  }, [isAccount, realResume, account, selectedOpportunity.id]);
 
   // Account mode: analyse on the server when no stored result exists for this resume + opportunity.
   useEffect(() => {
@@ -410,9 +320,6 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
   const assessmentPath = selectedOpportunity.assessmentModuleId
     ? `/dashboard/assessments?module=${selectedOpportunity.assessmentModuleId}&opp=${encodeURIComponent(selectedOpportunity.id)}`
     : '';
-  const mandatoryChecks = realResult?.requirements.filter((r) => r.kind === 'mandatory') ?? [];
-  const preferredChecks = realResult?.requirements.filter((r) => r.kind === 'preferred') ?? [];
-  const criteriaChecks = realResult?.requirements.filter((r) => r.kind === 'criterion') ?? [];
   const clarifiedOverall = realResult ? summarise(realResult.requirements, realResult.clarifications).overall : null;
 
   return (
@@ -676,31 +583,24 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
                 />
               </div>
 
-              {!extractedData ? (
+              {realResume ? (
+                <ResumeDetails
+                  parsed={realResume.parsed}
+                  meta={`Extracted ${formatDateTime(realResume.createdAt)} · ${realResume.pageCount ?? '?'} page(s) · ${realResume.parsed.characterCount.toLocaleString('en-IN')} characters read`}
+                />
+              ) : !extractedData ? (
                 <p className="text-sm text-[#65717D]">No resume uploaded yet.</p>
               ) : (
                 <>
                   <div className="space-y-2 text-sm border-b border-[#E6EDF4] pb-4">
                     <p className="font-semibold text-[#101820]">{extractedData.candidateName}</p>
-                    <p className="text-[#65717D]">{extractedData.email}</p>
-                    <p className="text-[#65717D]">
-                      {extractedData.phone} · {extractedData.location}
-                    </p>
-                    {realResume && (
-                      <p className="text-xs text-[#65717D]">
-                        Extracted {formatDateTime(realResume.createdAt)} · {realResume.pageCount ?? '?'} page(s) ·{' '}
-                        {realResume.parsed.characterCount.toLocaleString('en-IN')} characters read
-                      </p>
-                    )}
+                    <p className="text-[#65717D]">{extractedData.location}</p>
                   </div>
 
                   <div className="space-y-2.5">
                     <h3 className="text-xs font-semibold text-[#65717D] tracking-wide">
                       Extracted Qualifications
                     </h3>
-                    {extractedData.education.length === 0 && (
-                      <p className="text-xs text-[#65717D]">No education details were found in the resume text.</p>
-                    )}
                     {extractedData.education.map((edu, index) => (
                       <div
                         key={`${edu.degree}-${index}`}
@@ -719,37 +619,17 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
                     <h3 className="text-xs font-semibold text-[#65717D] tracking-wide">
                       Identified Resume Skills
                     </h3>
-                    {extractedData.identifiedSkills.length === 0 && (
-                      <p className="text-xs text-[#65717D]">No recognised skills were found in the resume text.</p>
-                    )}
                     <div className="flex flex-wrap gap-2">
-                      {(realResume ? realResume.parsed.skills : extractedData.identifiedSkills.map((skill) => ({ skill, evidence: '' }))).map((s) => (
+                      {extractedData.identifiedSkills.map((skill) => (
                         <span
-                          key={s.skill}
-                          title={s.evidence ? `Found in: ${s.evidence}` : undefined}
+                          key={skill}
                           className="px-2.5 py-1 text-xs font-medium bg-[#F1F9FF] text-[#101820] border border-[#D8ECFF] rounded"
                         >
-                          {s.skill}
+                          {skill}
                         </span>
                       ))}
                     </div>
                   </div>
-
-                  {realResume && (realResume.parsed.experience.length > 0 || realResume.parsed.projects.length > 0) && (
-                    <div className="space-y-2">
-                      <h3 className="text-xs font-semibold text-[#65717D] tracking-wide">
-                        Experience &amp; Projects
-                      </h3>
-                      <ul className="space-y-1.5 text-xs text-[#4B5865] leading-relaxed">
-                        {[...realResume.parsed.experience, ...realResume.parsed.projects].slice(0, 6).map((line) => (
-                          <li key={line} className="flex items-start gap-2">
-                            <span className="text-[#0788F9] font-bold" aria-hidden="true">·</span>
-                            <span>{line}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
                 </>
               )}
             </section>
@@ -797,35 +677,16 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
                       )}
                     </div>
                   )}
-                  {realResult && (
-                    <>
-                      <p className="text-xs text-[#65717D]">
-                        {realResult.metCount} met · {realResult.missingCount} missing · {realResult.unclearCount} unclear
-                        {Object.keys(realResult.clarifications).length > 0 &&
-                          ` · ${Object.keys(realResult.clarifications).length} clarified by you (self-declared)`}
-                      </p>
-                      {[
-                        { title: 'Mandatory Skills Check', items: mandatoryChecks },
-                        { title: 'Preferred Skills Comparison', items: preferredChecks },
-                        { title: 'Eligibility Criteria', items: criteriaChecks },
-                      ]
-                        .filter((group) => group.items.length > 0)
-                        .map((group) => (
-                          <div key={group.title} className="space-y-3">
-                            <h3 className="text-sm font-semibold text-[#101820]">{group.title}</h3>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                              {group.items.map((check) => (
-                                <RequirementTile
-                                  key={`${selectedOpportunity.id}-${check.id}`}
-                                  check={check}
-                                  clarification={realResult.clarifications[check.id]}
-                                  onClarify={clarify}
-                                />
-                              ))}
-                            </div>
-                          </div>
-                        ))}
-                    </>
+                  {realResult && clarifiedOverall && (
+                    <EligibilityReport
+                      requirements={realResult.requirements}
+                      overall={clarifiedOverall}
+                      clarifications={realResult.clarifications}
+                      onClarify={clarify}
+                      onNavigate={onNavigate}
+                      onReupload={() => setActiveView('upload')}
+                      listingKey={selectedOpportunity.id}
+                    />
                   )}
                 </>
               ) : !usingSampleResume ? (
@@ -901,8 +762,10 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
                 <p className="text-xs text-[#65717D] leading-relaxed">
                   {realResume
                     ? clarifiedOverall === 'eligible'
-                      ? 'Your resume shows evidence for the baseline requirements. Proceed to verify skills via assessment.'
-                      : 'Strengthen missing areas using Learning Resources, clarify Unclear items, or take the assessment to benchmark current proficiency.'
+                      ? 'Your resume shows evidence for every mandatory requirement. Verify your skills with the assessment next.'
+                      : clarifiedOverall === 'needs_clarification'
+                      ? 'Check the original listing and add clarifications for the Unclear items, or take the assessment to benchmark your skills.'
+                      : 'Strengthen the missing skills using Learning Resources, then upload your improved resume to check again.'
                     : eligibilityComparison.eligible && usingSampleResume
                     ? 'Your resume covers all mandatory requirements. Proceed to verify skills via assessment.'
                     : 'You can strengthen missing areas using Learning Resources or take the assessment to benchmark current proficiency.'}

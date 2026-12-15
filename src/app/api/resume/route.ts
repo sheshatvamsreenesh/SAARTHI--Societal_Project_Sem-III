@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
-import { extractPdfText, looksLikePdf, MAX_RESUME_BYTES, ResumeExtractionError } from '../../../lib/resume/extract';
+import { assertReadableText, extractPdfText, looksLikePdf, MAX_RESUME_BYTES, ResumeExtractionError } from '../../../lib/resume/extract';
 import { normaliseResumeText, parseResumeText } from '../../../lib/resume/parse';
 import { mapResume } from '../../../lib/workspace/account-data';
 import { getAccountSession } from '../../../lib/workspace/session';
@@ -49,6 +49,11 @@ export async function POST(request: NextRequest) {
     return fail(422, error instanceof ResumeExtractionError ? error.message : 'The PDF could not be read.');
   }
   const text = normaliseResumeText(extracted.text);
+  try {
+    assertReadableText(text);
+  } catch (error) {
+    return fail(422, error instanceof ResumeExtractionError ? error.message : 'The PDF could not be read.');
+  }
   const parsed = parseResumeText(text);
   const fileName = safeFileName(file.name || 'resume.pdf');
 

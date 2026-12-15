@@ -1,6 +1,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { planAccessFromProfile } from '../plans/access';
+import { currentParse } from '../resume/parse';
 import type {
   AccountApplication,
   AccountModuleSummary,
@@ -60,7 +61,9 @@ const EMPTY_PARSED: ParsedResume = {
 };
 
 export function mapResume(row: Row): ResumeRecord {
-  const parsed = (row.parsed && typeof row.parsed === 'object' ? row.parsed : {}) as Partial<ParsedResume>;
+  const stored = (row.parsed && typeof row.parsed === 'object' ? row.parsed : {}) as Partial<ParsedResume>;
+  // Resumes parsed by an older parser are re-parsed from their stored text (nothing is written back).
+  const parsed = currentParse(stored, typeof row.extracted_text === 'string' ? row.extracted_text : null) ?? stored;
   return {
     id: str(row.id),
     fileName: str(row.file_name),
@@ -156,7 +159,7 @@ export async function loadAccountWorkspace(
       supabase.from('profiles').select('*').eq('id', viewer.userId).maybeSingle(),
       supabase
         .from('resumes')
-        .select('id, file_name, file_size, page_count, parsed, created_at')
+        .select('id, file_name, file_size, page_count, parsed, extracted_text, created_at')
         .order('created_at', { ascending: false })
         .limit(10),
       supabase.from('eligibility_checks').select('*').order('updated_at', { ascending: false }).limit(50),
