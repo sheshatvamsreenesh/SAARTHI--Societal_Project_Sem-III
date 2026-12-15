@@ -5,6 +5,7 @@ import { AlertTriangle, BookOpen, CheckCircle2, HelpCircle, RefreshCw, XCircle }
 import { Button } from '../ui/Buttons';
 import { SAMPLE_LEARNING_RESOURCES } from '../../data/demoData';
 import { canonicalSkill, definitionFor } from '../../lib/skills/taxonomy';
+import { EARLIER_CLARIFICATION_PREFIX } from '../../lib/eligibility/engine';
 import type { EligibilityOverall, LearningResource, RequirementCheck } from '../../types/saarthi';
 
 /* ------------------------------------------------------------------------ */
@@ -188,10 +189,12 @@ export const EligibilityReport: React.FC<{
   const missingPreferred = requirements.filter((r) => !r.blocking && r.status === 'Missing');
   const found = requirements.filter((r) => r.status === 'Met');
   const explicitCount = requirements.filter((r) => r.category !== 'listing').length;
+  const earlierNotes = Object.entries(clarifications).filter(([id, note]) => id.startsWith(EARLIER_CLARIFICATION_PREFIX) && note.trim());
+  const appliedNotes = Object.keys(clarifications).filter((id) => !id.startsWith(EARLIER_CLARIFICATION_PREFIX) && clarifications[id]?.trim());
 
   const explanation =
     key === 'eligible'
-      ? `Your resume shows evidence for every mandatory requirement this listing states${Object.keys(clarifications).length ? ' (some items are self-declared clarifications)' : ''}.${missingPreferred.length ? ` Missing preferred skills (${names(missingPreferred)}) do not affect eligibility.` : ''}`
+      ? `Your resume shows evidence for every mandatory requirement this listing states${appliedNotes.length ? ' (some items are self-declared clarifications)' : ''}.${missingPreferred.length ? ` Missing preferred skills (${names(missingPreferred)}) do not affect eligibility.` : ''}`
       : key === 'not_eligible'
       ? `${missingMandatory.length} mandatory requirement${missingMandatory.length === 1 ? ' is' : 's are'} not shown in your resume: ${names(missingMandatory)}.`
       : explicitCount === 0
@@ -266,6 +269,21 @@ export const EligibilityReport: React.FC<{
             </div>
           </div>
         ))}
+
+      {earlierNotes.length > 0 && (
+        <div className="rounded-lg border border-[#E6EDF4] bg-[#F8FAFC] p-3 space-y-1.5" data-testid="earlier-clarifications">
+          <h3 className="text-sm font-semibold text-[#101820]">Your earlier clarifications</h3>
+          <p className="text-xs text-[#65717D]">
+            Kept from a previous check. They are not applied here because the item they refer to is now assessed from your resume or is no
+            longer listed. Add a new clarification to any item marked Unclear if it still applies.
+          </p>
+          <ul className="space-y-1 text-xs text-[#4B5865]">
+            {earlierNotes.map(([id, note]) => (
+              <li key={id}>“{note}”</li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {found.length > 0 && (
         <div className="space-y-2">

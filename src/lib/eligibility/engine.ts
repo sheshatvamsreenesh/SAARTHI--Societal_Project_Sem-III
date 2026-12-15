@@ -10,7 +10,7 @@ import type {
 } from '../../types/saarthi';
 import { DISCIPLINES, requirementsForOpportunity, type ListingRequirement } from '../opportunities/requirements';
 import { parseResumeText, RESUME_PARSER_VERSION, resumeSections, type ResumeSection } from '../resume/parse';
-import { definitionFor, isKnownSkill, lineMentions } from '../skills/taxonomy';
+import { canonicalSkill, definitionFor, isKnownSkill, lineMentions } from '../skills/taxonomy';
 
 /**
  * Evidence-based eligibility (V2).
@@ -570,6 +570,52 @@ export function summarise(
     missingCount: requirements.filter((r) => r.status === 'Missing').length,
     unclearCount: requirements.filter((r) => r.status === 'Unclear').length,
   };
+}
+
+/** Prefix for clarifications kept from earlier checks that no longer apply to a current Unclear item. */
+export const EARLIER_CLARIFICATION_PREFIX = 'earlier:';
+
+function sameRequirement(a: string, b: string): boolean {
+  const norm = (v: string) => canonicalSkill(v).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return norm(a) === norm(b);
+}
+
+/**
+ * Carries a student's clarifications over to a new analysis without losing any.
+ * - Same id and still Unclear: kept as is.
+ * - Requirement renamed by a newer engine (e.g. "mandatory-react" → "skill-react") and
+ *   still Unclear: moved to the new id.
+ * - Anything else (the item is now Found / Missing, or no longer listed): kept under
+ *   "earlier:<old id>" with its requirement name, shown to the student but not applied.
+ */
+export function carryOverClarifications(
+  clarifications: Record<string, string>,
+  previousRequirements: RequirementCheck[] | null | undefined,
+  requirements: RequirementCheck[]
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  const unclear = requirements.filter((r) => r.status === 'Unclear');
+  for (const [id, raw] of Object.entries(clarifications ?? {})) {
+    const note = typeof raw === 'string' ? raw.trim() : '';
+    if (!note) continue;
+    if (id.startsWith(EARLIER_CLARIFICATION_PREFIX)) {
+      out[id] = note;
+      continue;
+    }
+    if (unclear.some((r) => r.id === id)) {
+      out[id] = note;
+      continue;
+    }
+    const old = previousRequirements?.find((r) => r.id === id);
+    const target = old ? unclear.find((r) => !out[r.id] && !clarifications[r.id] && sameRequirement(r.requirement, old.requirement)) : undefined;
+    if (target) {
+      out[target.id] = note;
+      continue;
+    }
+    const label = old?.requirement ?? requirements.find((r) => r.id === id)?.requirement ?? 'Earlier requirement';
+    out[`${EARLIER_CLARIFICATION_PREFIX}${id}`] = note.startsWith(`${label}: `) ? note : `${label}: ${note}`;
+  }
+  return out;
 }
 
 /** Whether a stored result was produced by the current engine (older results are re-checked automatically). */

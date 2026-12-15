@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it } from 'node:test';
-import { analyseEligibility, isCurrentEligibility, summarise } from '../src/lib/eligibility/engine';
+import { analyseEligibility, carryOverClarifications, isCurrentEligibility, summarise } from '../src/lib/eligibility/engine';
 import { extractListingRequirements, requirementsForOpportunity } from '../src/lib/opportunities/requirements';
 import { parseResumeText } from '../src/lib/resume/parse';
 import { canonicalSkill, findSkillMentions } from '../src/lib/skills/taxonomy';
@@ -229,6 +229,37 @@ describe('matching tests', () => {
     assert.equal(r.overall, 'not_eligible');
     assert.deepEqual(r.missingMandatory, ['TypeScript']);
     assert.equal(r.requirements.find((x) => x.category === 'education')?.status, 'Met');
+  });
+
+  it('clarifications from older checks are carried over, never discarded', () => {
+    const opp = opportunity({ mandatorySkills: ['JavaScript', 'TypeScript'], eligibilityCriteria: ['Availability for a 6-month structured internship program.'] });
+    const now = check(opp).requirements;
+    const oldRequirements = [
+      { id: 'mandatory-typescript', kind: 'mandatory' as const, requirement: 'TypeScript', status: 'Unclear' as const, evidence: '', reason: '', blocking: true },
+      { id: 'criterion-3-availability-for-a-6-month-structured-internsh', kind: 'criterion' as const, requirement: 'Availability for a 6-month structured internship program.', status: 'Unclear' as const, evidence: '', reason: '', blocking: false },
+      { id: 'mandatory-figma', kind: 'mandatory' as const, requirement: 'Figma', status: 'Unclear' as const, evidence: '', reason: '', blocking: true },
+    ];
+    const carried = carryOverClarifications(
+      {
+        'mandatory-typescript': 'Learning it in a course.',
+        'criterion-3-availability-for-a-6-month-structured-internsh': 'Available from January.',
+        'mandatory-figma': 'Used it in college.',
+        'earlier:old-note': 'Kept from before.',
+        '': '',
+      },
+      oldRequirements,
+      now
+    );
+    // Renamed and still Unclear → moved to the new id and applied.
+    assert.equal(carried['criterion-1'], 'Available from January.');
+    // TypeScript is now assessed as Missing → kept as an earlier note, not applied.
+    assert.equal(carried['earlier:mandatory-typescript'], 'TypeScript: Learning it in a course.');
+    // No longer listed → kept as an earlier note.
+    assert.equal(carried['earlier:mandatory-figma'], 'Figma: Used it in college.');
+    assert.equal(carried['earlier:old-note'], 'Kept from before.');
+    assert.equal(Object.keys(carried).length, 4, 'every non-empty note survives');
+    const result = summarise(now, carried);
+    assert.equal(result.overall, 'not_eligible', 'earlier notes never override evidence (TypeScript is missing)');
   });
 
   it('older stored results are recognised so they can be re-checked', () => {

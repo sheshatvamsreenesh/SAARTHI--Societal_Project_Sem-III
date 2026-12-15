@@ -1,7 +1,7 @@
 'use server';
 
 import { SAMPLE_LEARNING_RESOURCES } from '../../data/demoData';
-import { applicationEligibilityStatus, analyseEligibility, summarise } from '../../lib/eligibility/engine';
+import { applicationEligibilityStatus, analyseEligibility, carryOverClarifications, summarise } from '../../lib/eligibility/engine';
 import { opportunitySnapshot } from '../../lib/opportunities/catalog';
 import { isValidOpportunityId, resolveOpportunity } from '../../lib/opportunities/resolve';
 import { FREE_LIMITS } from '../../lib/plans/config';
@@ -168,11 +168,12 @@ export async function runEligibilityCheck(input: {
 
   const { data: previous } = await session.supabase
     .from('eligibility_checks')
-    .select('clarifications')
+    .select('clarifications, requirements')
     .eq('resume_id', resume.id)
     .eq('opportunity_id', opportunity.id)
     .maybeSingle();
   const clarifications = (previous?.clarifications ?? {}) as Record<string, string>;
+  const previousRequirements = (Array.isArray(previous?.requirements) ? previous.requirements : []) as RequirementCheck[];
 
   // Free plan: a limited number of NEW checks per 24 hours. Re-checking a listing
   // already checked is always allowed. Plan and trial are read from the database here.
@@ -194,10 +195,10 @@ export async function runEligibilityCheck(input: {
     }
   }
 
-  const analysis = analyseEligibility(opportunity, resume.extracted_text ?? '', resume.parsed as ParsedResume, clarifications);
-  const kept = Object.fromEntries(
-    Object.entries(clarifications).filter(([id]) => analysis.requirements.some((r) => r.id === id && r.status === 'Unclear'))
-  );
+  // Student clarifications are never dropped: they move to renamed items or are kept as earlier notes.
+  const first = analyseEligibility(opportunity, resume.extracted_text ?? '', resume.parsed as ParsedResume, {});
+  const kept = carryOverClarifications(clarifications, previousRequirements, first.requirements);
+  const analysis = { ...first, ...summarise(first.requirements, kept) };
   const snapshot = opportunitySnapshot(opportunity);
 
   const { data: saved, error } = await session.supabase
