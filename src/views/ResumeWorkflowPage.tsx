@@ -23,6 +23,7 @@ import { analyseEligibility, isCurrentEligibility, OVERALL_LABELS, summarise } f
 import { EligibilityReport } from '../components/eligibility/EligibilityReport';
 import { ResumeDetails } from '../components/eligibility/ResumeDetails';
 import { withOpportunityContext } from '../lib/opportunities/catalog';
+import { buildOpportunityOptions } from '../lib/opportunities/options';
 import { formatFileSize, formatDateTime, resumeFileDetails } from '../lib/workspace/derive';
 import {
   EligibilityOverall,
@@ -62,20 +63,23 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
   const isAccount = mode === 'account';
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Opportunities that can be compared: samples, the one from the URL, and the student's own tracked listings.
-  const opportunityOptions = useMemo(() => {
-    const map = new Map<string, Opportunity>();
-    if (initialOpportunity) map.set(initialOpportunity.id, initialOpportunity);
-    for (const o of SAMPLE_OPPORTUNITIES) if (!map.has(o.id)) map.set(o.id, { ...o, source: 'sample' });
-    for (const o of [
-      ...(account?.saved.map((s) => s.opportunity) ?? []),
-      ...(account?.applications.map((a) => a.opportunity) ?? []),
-      ...(account?.eligibility.map((e) => e.opportunity) ?? []),
-    ]) {
-      if (o?.id && !map.has(o.id)) map.set(o.id, o);
-    }
-    return Array.from(map.values());
-  }, [initialOpportunity, account]);
+  // The listing the student arrived with is kept for the life of the page, so moving to
+  // /dashboard/resume/ (e.g. via the sidebar) before its check finishes does not drop it.
+  const [keptOpportunity, setKeptOpportunity] = useState<Opportunity | null>(initialOpportunity ?? null);
+  useEffect(() => {
+    if (initialOpportunity) setKeptOpportunity(initialOpportunity);
+  }, [initialOpportunity]);
+
+  // Opportunities that can be compared: the one from the URL, samples, and the student's own tracked listings.
+  const opportunityOptions = useMemo(
+    () =>
+      buildOpportunityOptions([initialOpportunity, keptOpportunity], SAMPLE_OPPORTUNITIES, [
+        ...(account?.saved.map((s) => s.opportunity) ?? []),
+        ...(account?.applications.map((a) => a.opportunity) ?? []),
+        ...(account?.eligibility.map((e) => e.opportunity) ?? []),
+      ]),
+    [initialOpportunity, keptOpportunity, account]
+  );
 
   const [selectedOppId, setSelectedOppId] = useState(
     initialOpportunity?.id ||
