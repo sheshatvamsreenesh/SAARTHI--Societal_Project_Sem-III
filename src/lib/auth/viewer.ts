@@ -22,7 +22,8 @@ export async function getDashboardViewer(): Promise<DashboardViewer | null> {
       const metadata = (claims.user_metadata ?? {}) as Record<string, unknown>;
       const email = typeof claims.email === 'string' ? claims.email : '';
       const fullName = typeof metadata.full_name === 'string' ? metadata.full_name.trim().slice(0, 120) : '';
-      return { kind: 'account', userId: claims.sub, email, fullName };
+      const accountType = metadata.account_type === 'hr' ? ('hr' as const) : undefined;
+      return { kind: 'account', userId: claims.sub, email, fullName, ...(accountType ? { accountType } : {}) };
     }
   } catch {
     // Treated as not signed in.

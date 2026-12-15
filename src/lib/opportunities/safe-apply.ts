@@ -93,6 +93,12 @@ export function safeApplyReport(opportunity: Opportunity): SafeApplyReport {
   const facts: SafeApplyFact[] = [];
   const warnings: SafeApplyWarning[] = [];
 
+  if (opportunity.source === 'company') {
+    facts.push({ label: 'Posted on SAARTHI', detail: `Posted by ${opportunity.company}, a company manually approved by SAARTHI before it could publish.` });
+    facts.push({ label: 'Apply through SAARTHI', detail: 'The employer sees your application, eligibility result and assessment score for this role only. SAARTHI never asks for payment to apply.' });
+    return { facts, warnings, domain: null, domainCheck: 'unknown' };
+  }
+
   if (opportunity.source !== 'jooble') {
     facts.push({ label: 'Sample listing', detail: 'This is a SAARTHI demonstration listing, not a real vacancy.' });
     return { facts, warnings, domain: null, domainCheck: 'unknown' };

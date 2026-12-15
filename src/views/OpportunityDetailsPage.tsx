@@ -57,6 +57,7 @@ export const OpportunityDetailsPage: React.FC<OpportunityDetailsPageProps> = ({
   }
 
   const isLive = opportunity.source === 'jooble';
+  const isCompany = opportunity.source === 'company';
   const safety = safeApplyReport(opportunity);
 
   return (
@@ -103,9 +104,9 @@ export const OpportunityDetailsPage: React.FC<OpportunityDetailsPageProps> = ({
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Calendar className="w-4 h-4 text-[#0788F9]" aria-hidden="true" />
-                {isLive ? opportunity.deadlineLabel : `Apply by ${opportunity.deadlineLabel}`}
+                {isLive || isCompany ? opportunity.deadlineLabel : `Apply by ${opportunity.deadlineLabel}`}
               </span>
-              {isLive && (
+              {(isLive || isCompany) && (
                 <span className="inline-flex items-center gap-1.5">
                   {opportunity.stipendOrCtc}
                 </span>
@@ -170,6 +171,12 @@ export const OpportunityDetailsPage: React.FC<OpportunityDetailsPageProps> = ({
             <p className="text-sm sm:text-base text-[#65717D] leading-relaxed">
               {opportunity.summary}
             </p>
+            {isCompany && (
+              <p className="text-xs text-[#15803D]">
+                Posted directly on SAARTHI by {opportunity.company}, a company approved by SAARTHI. Apply here: the employer
+                sees your application, eligibility result and assessment score for this role only.
+              </p>
+            )}
             {isLive && (
               <p className="text-xs text-[#65717D]">
                 Listing excerpt from {opportunity.sourceName || 'Jooble'} via Jooble India. Read the full description on the

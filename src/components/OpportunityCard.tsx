@@ -45,6 +45,12 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
           </span>
         </div>
 
+        {opportunity.source === 'company' && (
+          <p className="text-[11px] font-medium text-[#15803D] -mt-2 mb-4 truncate">
+            Posted on SAARTHI by an approved employer
+          </p>
+        )}
+
         {opportunity.source === 'jooble' && (
           <p className="text-[11px] text-[#65717D] -mt-2 mb-4 truncate">
             {opportunity.sourceName ? `${opportunity.sourceName} via Jooble` : 'Live listing via Jooble'} ·{' '}

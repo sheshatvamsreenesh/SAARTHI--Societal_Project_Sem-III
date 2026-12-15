@@ -53,6 +53,11 @@ export function findSampleOpportunity(id: string): Opportunity | undefined {
   return SAMPLE_OPPORTUNITIES.find((o) => o.id === id);
 }
 
+/** Opportunities posted by approved companies through the HR portal (company_opportunities). */
+export function isCompanyOpportunityId(id: string): boolean {
+  return /^co-[a-f0-9]{32}$/.test(id);
+}
+
 export function isJoobleId(id: string): boolean {
   return /^jooble-[A-Za-z0-9-]{1,60}$/.test(id);
 }

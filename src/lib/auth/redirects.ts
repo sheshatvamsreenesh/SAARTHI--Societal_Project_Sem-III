@@ -3,7 +3,7 @@
  * signed-in student may land on are accepted, so `?next=` can never be used
  * as an open redirect.
  */
-const ALLOWED_NEXT_PREFIXES = ['/dashboard', '/reset-password'];
+const ALLOWED_NEXT_PREFIXES = ['/dashboard', '/reset-password', '/hr'];
 
 export const DEFAULT_AFTER_LOGIN_PATH = '/dashboard/';
 
@@ -20,4 +20,12 @@ export function safeNextPath(raw: string | null | undefined, fallback = DEFAULT_
 
 export function isDashboardPath(pathname: string): boolean {
   return pathname === '/dashboard' || pathname.startsWith('/dashboard/');
+}
+
+/** HR pages that need a signed-in session (login, register and the status page do not). */
+const HR_PUBLIC_PATHS = ['/hr/login', '/hr/register', '/hr/verification-pending'];
+
+export function isHrPortalPath(pathname: string): boolean {
+  if (pathname !== '/hr' && !pathname.startsWith('/hr/')) return false;
+  return !HR_PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
