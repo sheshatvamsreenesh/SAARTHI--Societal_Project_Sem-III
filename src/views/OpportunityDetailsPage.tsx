@@ -220,7 +220,7 @@ export const OpportunityDetailsPage: React.FC<OpportunityDetailsPageProps> = ({
                 </div>
                 <ul className="space-y-2">
                   {opportunity.mandatorySkills.length === 0 && (
-                    <li className="text-xs text-[#65717D]">No specific skills were detected in the listing excerpt.</li>
+                    <li className="text-xs text-[#65717D]">The listing text does not state any skill as required.</li>
                   )}
                   {opportunity.mandatorySkills.map((skill) => (
                     <li
@@ -257,6 +257,19 @@ export const OpportunityDetailsPage: React.FC<OpportunityDetailsPageProps> = ({
                 </ul>
               </div>
             </div>
+            {(opportunity.mentionedSkills?.length ?? 0) > 0 && (
+              <div className="bg-[#F8FAFC] border border-[#E6EDF4] rounded-xl p-4 space-y-2">
+                <h3 className="text-sm font-semibold text-[#101820]">Mentioned in the listing (requirement level not stated)</h3>
+                <p className="text-xs text-[#65717D]">The listing names these without saying whether they are required. Check the original listing.</p>
+                <div className="flex flex-wrap gap-2">
+                  {opportunity.mentionedSkills!.map((skill) => (
+                    <span key={skill} className="px-2.5 py-1 text-xs font-medium bg-white text-[#101820] border border-[#E6EDF4] rounded">
+                      {skill}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
         </div>
 

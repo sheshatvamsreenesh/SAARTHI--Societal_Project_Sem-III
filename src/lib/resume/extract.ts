@@ -6,6 +6,18 @@ export const MAX_EXTRACTED_CHARS = 120_000;
 
 export class ResumeExtractionError extends Error {}
 
+/** Minimum letters a text-based resume yields; image-only (scanned) PDFs yield almost none. */
+export const MIN_RESUME_LETTERS = 40;
+
+export const SCANNED_PDF_MESSAGE =
+  'No readable text was found in this PDF. It looks like a scanned or image-only file, which SAARTHI cannot read. Export your resume as a text-based PDF (for example "Save as PDF" from Word or Google Docs) and upload it again.';
+
+/** Rejects PDFs without a text layer instead of producing an empty or misleading analysis. */
+export function assertReadableText(text: string): void {
+  const letters = (text.match(/[A-Za-z]/g) ?? []).length;
+  if (letters < MIN_RESUME_LETTERS) throw new ResumeExtractionError(SCANNED_PDF_MESSAGE);
+}
+
 /** Checks the PDF signature instead of trusting the file name or browser-provided MIME type. */
 export function looksLikePdf(bytes: Uint8Array): boolean {
   return bytes.length > 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46; // %PDF

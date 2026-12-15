@@ -1,11 +1,10 @@
-/// <reference types="node" />
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { domainsMatch, isPlausibleDomain, isPublicEmailDomain, normalizeDomain } from './domain';
-import { classifySkillEvidence, compareCandidates } from './evidence';
-import { companyOpportunityToOpportunity } from './opportunity';
-import { isCompanyOpportunityId } from '../opportunities/catalog';
-import { isHrPortalPath, safeNextPath } from '../auth/redirects';
+import { domainsMatch, isPlausibleDomain, isPublicEmailDomain, normalizeDomain } from '../src/lib/hr/domain';
+import { classifySkillEvidence, compareCandidates } from '../src/lib/hr/evidence';
+import { companyOpportunityToOpportunity } from '../src/lib/hr/opportunity';
+import { isCompanyOpportunityId } from '../src/lib/opportunities/catalog';
+import { isHrPortalPath, safeNextPath } from '../src/lib/auth/redirects';
 
 test('normalizeDomain strips scheme, www, user, port and path', () => {
   assert.equal(normalizeDomain('https://www.Acme.co.in/careers?x=1'), 'acme.co.in');

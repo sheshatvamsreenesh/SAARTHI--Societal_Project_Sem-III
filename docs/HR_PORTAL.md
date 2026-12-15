@@ -55,7 +55,7 @@ created before verification), `email_verified`, `under_review`, `approved`,
 
 ```bash
 npm run lint      # TypeScript
-npm test          # unit tests (domain rules, listing mapping, evidence, routing)
+npm test          # unit tests incl. tests/hr-portal.test.ts
 npm run build
 # Database / RLS tests against a throwaway local PostgreSQL 14+:
 PGHOST=/path/to/socket PGPORT=5432 PGUSER=postgres npm run test:db
