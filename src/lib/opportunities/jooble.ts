@@ -1,7 +1,7 @@
 import 'server-only';
 import { unstable_cache } from 'next/cache';
 import { getJoobleEndpoint, isJoobleConfigured } from '../config/jooble-env';
-import { definitionFor, evidenceLines, findSkillEvidence, SKILL_TAXONOMY } from '../skills/taxonomy';
+import { extractListingRequirements } from './requirements';
 import { assessmentModuleFor, detectCategory } from './catalog';
 import type { Opportunity, OpportunityType, WorkMode } from '../../types/saarthi';
 
@@ -168,10 +168,17 @@ function safeUrl(link: string | undefined): string | undefined {
   }
 }
 
-/** Skills explicitly mentioned in the listing (title + description). Nothing is invented. */
-function listingSkills(title: string, summary: string): string[] {
-  const lines = evidenceLines(`${title}\n${summary}`);
-  return SKILL_TAXONOMY.filter((def) => findSkillEvidence(definitionFor(def.name), lines).matched).map((d) => d.name).slice(0, 12);
+/**
+ * Requirements stated in the listing description, classified by the listing's
+ * own wording. The job title is never used: a "Frontend Engineer" title does
+ * not mean React or TypeScript are required.
+ */
+function listingRequirements(summary: string) {
+  const reqs = extractListingRequirements(summary);
+  const skills = (level: 'mandatory' | 'preferred' | 'unclear') =>
+    reqs.filter((r) => r.category === 'skill' && r.level === level).map((r) => r.requirement).slice(0, 15);
+  const criteria = Array.from(new Set(reqs.filter((r) => r.category !== 'skill').map((r) => r.evidence))).slice(0, 8);
+  return { mandatory: skills('mandatory'), preferred: skills('preferred'), mentioned: skills('unclear'), criteria };
 }
 
 export function normaliseJoobleJob(job: JoobleJob, ctx: { fetchedAt: string; keywords: string; location: string }): Opportunity | null {
@@ -185,6 +192,7 @@ export function normaliseJoobleJob(job: JoobleJob, ctx: { fetchedAt: string; key
   const salary = cleanText(job.salary);
   const updated = job.updated && !Number.isNaN(new Date(job.updated).getTime()) ? new Date(job.updated).toISOString() : undefined;
   const sourceName = cleanText(job.source) || 'Jooble';
+  const stated = listingRequirements(cleanText(job.snippet));
 
   return {
     id: `jooble-${rawId}`,
@@ -203,9 +211,10 @@ export function normaliseJoobleJob(job: JoobleJob, ctx: { fetchedAt: string; key
     stipendOrCtc: salary || 'Salary not disclosed',
     summary,
     responsibilities: [],
-    mandatorySkills: listingSkills(title, summary),
-    preferredSkills: [],
-    eligibilityCriteria: [],
+    mandatorySkills: stated.mandatory,
+    preferredSkills: stated.preferred,
+    mentionedSkills: stated.mentioned,
+    eligibilityCriteria: stated.criteria,
     applicationInstructions: [
       'Read the full listing on the original website before applying.',
       'Check your resume eligibility and take the skill assessment on SAARTHI.',

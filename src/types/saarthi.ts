@@ -54,6 +54,8 @@ export interface Opportunity {
   /** Jooble search the listing came from (used to look it up again from cache). */
   searchKeywords?: string;
   searchLocation?: string;
+  /** Skills the listing mentions without saying whether they are required (live listings only). */
+  mentionedSkills?: string[];
 }
 
 export interface OpportunityCategory {
@@ -203,11 +205,67 @@ export interface EvidenceMatch {
   evidence: string;
 }
 
+export type EducationLevel = 'doctorate' | 'postgraduate' | 'undergraduate' | 'diploma' | 'class_xii' | 'class_x' | 'other';
+
 export interface ResumeEducationEntry {
+  /** Full qualification as written, e.g. "Bachelor of Engineering in Computer Science and Engineering". */
   degree: string;
   institution: string;
+  /** Graduation or expected completion year. */
   graduationYear: string;
   cgpaOrGrade: string;
+  evidence: string;
+  /* V2 fields (absent on resumes parsed before V2). */
+  qualification?: string;
+  specialization?: string;
+  level?: EducationLevel;
+  location?: string;
+  startYear?: string;
+  expected?: boolean;
+  cgpa?: string;
+  percentage?: string;
+}
+
+/** Where in the resume a skill was evidenced. */
+export type ResumeEvidenceSource = 'skills' | 'project' | 'experience' | 'certification' | 'education' | 'other';
+
+export interface ResumeSkillEvidence {
+  skill: string;
+  category: string;
+  source: ResumeEvidenceSource;
+  /** Human label, e.g. "Technical Skills", "Project: Expense Tracker". */
+  sourceLabel: string;
+  /** Original resume text (kept for traceability). */
+  evidence: string;
+  matchedText: string;
+}
+
+export interface ResumeExperienceEntry {
+  title: string;
+  company: string;
+  location: string;
+  duration: string;
+  /** Whole months covered by the stated dates, when they can be read. */
+  months: number | null;
+  responsibilities: string[];
+  technologies: string[];
+  evidence: string;
+}
+
+export interface ResumeProjectEntry {
+  title: string;
+  description: string;
+  /** Technologies the resume lists for the project (canonical names). */
+  technologies: string[];
+  /** Further skills mentioned in the project description. */
+  demonstratedSkills: string[];
+  evidence: string;
+}
+
+export interface ResumeCertificationEntry {
+  name: string;
+  issuer: string;
+  year: string;
   evidence: string;
 }
 
@@ -222,6 +280,19 @@ export interface ParsedResume {
   projects: string[];
   textQuality: 'good' | 'low';
   characterCount: number;
+  /* V2 fields (absent on resumes parsed before V2). */
+  parserVersion?: number;
+  linkedinUrl?: string;
+  githubUrl?: string;
+  portfolioUrl?: string;
+  /** Skills by category, as listed in the resume's skills section. */
+  skillsByCategory?: Record<string, string[]>;
+  skillEvidence?: ResumeSkillEvidence[];
+  experienceEntries?: ResumeExperienceEntry[];
+  projectEntries?: ResumeProjectEntry[];
+  certifications?: ResumeCertificationEntry[];
+  /** Section headings recognised in the resume. */
+  sectionsFound?: string[];
 }
 
 export interface ResumeRecord {
@@ -236,15 +307,35 @@ export interface ResumeRecord {
 export type RequirementKind = 'mandatory' | 'preferred' | 'criterion';
 export type RequirementStatus = 'Met' | 'Missing' | 'Unclear';
 
+/** How the listing states a requirement. */
+export type RequirementLevel = 'mandatory' | 'preferred' | 'unclear';
+export type RequirementCategory = 'skill' | 'education' | 'experience' | 'certification' | 'other' | 'listing';
+
+export interface RequirementEvidence {
+  /** Human label of the resume section, e.g. "Technical Skills", "Project: Expense Tracker". */
+  source: string;
+  text: string;
+}
+
 export interface RequirementCheck {
   id: string;
   kind: RequirementKind;
   requirement: string;
+  /** 'Met' is shown to students as "Found". */
   status: RequirementStatus;
   evidence: string;
   reason: string;
-  /** false for informational items (e.g. availability) that a resume cannot prove and that do not affect the overall result. */
+  /** false for items that do not affect the overall result (preferred skills, informational notes). */
   blocking: boolean;
+  /* V2 fields (absent on checks stored before V2). */
+  engineVersion?: number;
+  level?: RequirementLevel;
+  category?: RequirementCategory;
+  /** Resume section the main evidence came from. */
+  evidenceSource?: string;
+  evidenceItems?: RequirementEvidence[];
+  /** Listing text the requirement was taken from, or why it applies. */
+  listingEvidence?: string;
 }
 
 export type EligibilityOverall = 'eligible' | 'partially_eligible' | 'not_eligible' | 'needs_clarification';

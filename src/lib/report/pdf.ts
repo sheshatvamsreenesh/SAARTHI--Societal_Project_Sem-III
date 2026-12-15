@@ -97,7 +97,7 @@ export async function buildProgressReport(snapshot: AccountWorkspaceSnapshot): P
   for (const e of snapshot.eligibility.slice(0, 12)) {
     w.text(`${e.opportunity?.title ?? 'Opportunity'} - ${e.opportunity?.company ?? ''}`, { bold: true, gap: 0 });
     w.text(
-      `${OVERALL_LABELS[e.overall]}  |  ${e.metCount} met, ${e.missingCount} missing, ${e.unclearCount} unclear  |  ${formatDateTime(e.updatedAt)}${
+      `${OVERALL_LABELS[e.overall]}  |  ${e.metCount} found, ${e.missingCount} missing, ${e.unclearCount} unclear  |  ${formatDateTime(e.updatedAt)}${
         e.opportunity?.source === 'jooble' ? '  |  Live listing via Jooble' : '  |  Sample listing'
       }`,
       { size: 9, color: MUTED, gap: 1 }
