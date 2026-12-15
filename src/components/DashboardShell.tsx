@@ -9,6 +9,7 @@ import type { DashboardViewer } from '../lib/auth/viewer-types';
 import { DashboardLayout } from './DashboardLayout';
 import { PlanBadge } from './premium/PlanBadge';
 import { PremiumGateProvider } from './premium/PremiumGate';
+import { SaarthiAssistant } from './saarthi-ai/SaarthiAssistant';
 
 /**
  * Client shell for every /dashboard page (previously app/dashboard/layout.tsx).
@@ -81,7 +82,10 @@ export function DashboardShell({
         planBadge={<PlanBadge />}
       >
         {children}
+        {/* Keeps the last content clear of the floating SaarthiAI launcher. */}
+        <div aria-hidden="true" className="h-16" />
       </DashboardLayout>
+      <SaarthiAssistant currentPath={pathname} onNavigate={(path) => router.push(path)} />
     </PremiumGateProvider>
   );
 }
