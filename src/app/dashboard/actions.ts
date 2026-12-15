@@ -54,6 +54,8 @@ export async function saveProfile(profile: StudentProfile): Promise<ActionResult
   const session = await getAccountSession();
   if (!session) return { ok: false, error: NOT_SIGNED_IN };
   if (!profile || typeof profile !== 'object') return { ok: false, error: 'Invalid profile.' };
+  const fullName = text(profile.fullName, 120);
+  if (fullName.length < 2) return { ok: false, error: 'Please enter your full name (at least 2 characters).' };
 
   const skills = Array.isArray(profile.skills)
     ? Array.from(new Set(profile.skills.map((s) => text(s, 60)).filter(Boolean))).slice(0, 40)
@@ -61,7 +63,7 @@ export async function saveProfile(profile: StudentProfile): Promise<ActionResult
   const { error } = await session.supabase
     .from('profiles')
     .update({
-      full_name: text(profile.fullName, 120),
+      full_name: fullName,
       phone: text(profile.phone, 30),
       city: text(profile.city, 80),
       state: text(profile.state, 80),

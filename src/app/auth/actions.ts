@@ -1,7 +1,6 @@
 'use server';
 
 import { cookies, headers } from 'next/headers';
-import { DEMO_COOKIE_NAME } from '../../lib/auth/demo-mode';
 import { DEFAULT_AFTER_LOGIN_PATH, safeNextPath } from '../../lib/auth/redirects';
 import { createSupabaseServerClient } from '../../lib/supabase/server';
 
@@ -23,15 +22,15 @@ const MIN_PASSWORD_LENGTH = 8;
 // Copy kept from the original UI for when Supabase is not configured.
 const NOT_CONFIGURED = {
   login:
-    'Authentication service not connected: Sign-in requires a configured backend authentication endpoint. You can inspect all student features right now using the Demo Student Workspace below.',
+    'Authentication service not connected: Sign-in requires a configured backend authentication endpoint. Please contact the project administrator.',
   register:
-    'Registration backend not connected: Account creation is validated in the UI and ready for backend API integration. Use the Demo Student Workspace below to preview the portal.',
+    'Registration backend not connected: Account creation requires a configured backend authentication endpoint. Please contact the project administrator.',
   reset:
     'Password reset service not connected: Reset email delivery requires an active backend authentication provider.',
 };
 
 const UNREACHABLE =
-  'Unable to reach the authentication service right now. Please try again in a moment, or continue with the Demo Student Workspace below.';
+  'Unable to reach the authentication service right now. Please try again in a moment.';
 
 function asString(value: unknown, maxLength = 320): string {
   return typeof value === 'string' ? value.slice(0, maxLength) : '';
@@ -54,13 +53,13 @@ function friendlyAuthError(error: unknown): string {
     case 'email_address_invalid':
       return 'This email address cannot be used. Please enter a different email address.';
     case 'signup_disabled':
-      return 'New registrations are currently disabled. Please use the Demo Student Workspace below.';
+      return 'New registrations are currently disabled. Please contact the project administrator.';
     case 'over_email_send_rate_limit':
     case 'over_request_rate_limit':
-      return 'Too many attempts in a short time. Please wait a minute and try again, or use the Demo Student Workspace below.';
+      return 'Too many attempts in a short time. Please wait a minute and try again.';
   }
   if (err.status === 429) {
-    return 'Too many attempts in a short time. Please wait a minute and try again, or use the Demo Student Workspace below.';
+    return 'Too many attempts in a short time. Please wait a minute and try again.';
   }
   if (!err.status || err.name === 'AuthRetryableFetchError') return UNREACHABLE;
   return 'Something went wrong while contacting the authentication service. Please try again.';
@@ -96,7 +95,6 @@ export async function signInWithPassword(input: {
     return { ok: false, message: friendlyAuthError(error) };
   }
 
-  (await cookies()).delete(DEMO_COOKIE_NAME);
   return { ok: true, redirectTo: safeNextPath(asString(input?.next, 512)) };
 }
 
@@ -129,7 +127,6 @@ export async function signUpWithPassword(input: {
 
     if (data.session) {
       // Email confirmation is disabled: the student is signed in immediately.
-      (await cookies()).delete(DEMO_COOKIE_NAME);
       return { ok: true, redirectTo: DEFAULT_AFTER_LOGIN_PATH };
     }
     if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
@@ -138,7 +135,7 @@ export async function signUpWithPassword(input: {
     return {
       ok: true,
       message:
-        'Account created. Please check your inbox and click the confirmation link, then log in. Until then, you can explore the Demo Student Workspace below.',
+        'Account created. Please check your inbox and click the confirmation link, then log in.',
     };
   } catch (error) {
     return { ok: false, message: friendlyAuthError(error) };
@@ -201,7 +198,7 @@ export async function updatePassword(input: { password: string }): Promise<AuthA
   return { ok: true, redirectTo: DEFAULT_AFTER_LOGIN_PATH };
 }
 
-/** Ends the Supabase session (if any) and leaves the Demo Student Workspace. */
+/** Ends the Supabase session (if any). */
 export async function signOut(): Promise<AuthActionResult> {
   const supabase = await createSupabaseServerClient();
   if (supabase) {
@@ -226,6 +223,5 @@ export async function signOut(): Promise<AuthActionResult> {
     .getAll()
     .filter((cookie) => cookie.name.startsWith('sb-') && cookie.name.includes('-auth-token'))
     .forEach((cookie) => cookieStore.delete(cookie.name));
-  cookieStore.delete(DEMO_COOKIE_NAME);
   return { ok: true, redirectTo: '/' };
 }

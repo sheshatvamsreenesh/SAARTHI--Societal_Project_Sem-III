@@ -246,7 +246,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ currentPath, onNavigat
                   variant="secondary"
                   onClick={() => onNavigate('/dashboard')}
                 >
-                  <span>Preview Student Workspace</span>
+                  <span>Open Student Workspace</span>
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </Button>
               </div>

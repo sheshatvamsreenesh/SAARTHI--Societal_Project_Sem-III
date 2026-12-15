@@ -137,7 +137,6 @@ plan "Premium (simulated) · no real payment".
   skills, experience and projects with rules (no AI, nothing invented).
 * Signed-in students: the file is stored privately at `resumes/<user id>/…`
   and opened with a 60-second signed URL.
-* Demo workspace: the PDF is analysed in memory and not stored.
 * Each requirement is **Met** (quoted resume line, equivalent terms such as
   "React.js" for React), **Missing**, or **Unclear** (only a related skill found,
   unreadable/scanned text, or a criterion a resume cannot prove). Students can
@@ -151,7 +150,6 @@ plan "Premium (simulated) · no real payment".
 - [ ] Free and Premium demo accounts created (section 3).
 - [ ] A text-based PDF resume ready (not a scanned image).
 - [ ] Open `/opportunities` once before presenting to warm the Jooble cache.
-- [ ] Demo workspace still works without login (fallback).
 
 ## 7. Demo script (about 8 minutes)
 
@@ -172,5 +170,5 @@ plan "Premium (simulated) · no real payment".
 7. **Free vs Premium**: on the Free account the PDF report is locked and a 4th
    attempt in 24 h is refused. Log in as the Premium account (or click "Try
    Premium (simulated)") and download the PDF report.
-8. **Fallback**: log out and open "Student Workspace (Demo)" to show the demo
-   still works without an account.
+8. **Logout**: log out and open "Open Student Workspace" to show that the
+   workspace needs a login.

@@ -24,7 +24,7 @@ import {
   StudentProfile,
 } from '../types/saarthi';
 
-/** Real data for signed-in students; omitted in the Demo Student Workspace. */
+/** Real data for the signed-in student. */
 export interface DashboardAccountSummary {
   firstName: string;
   planLabel: string;

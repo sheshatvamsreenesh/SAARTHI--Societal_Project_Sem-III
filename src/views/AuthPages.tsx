@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { AlertCircle, ArrowLeft, ArrowRight, Info, Lock, Mail, User } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Lock, Mail, User } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { Button } from '../components/ui/Buttons';
 import { FormInput } from '../components/ui/FormInput';
@@ -40,7 +40,7 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode, onNavigate }) => {
       );
     } else if (mode === 'login' && params.get('next')) {
       setServerNotice(
-        'Please log in to continue to your student dashboard, or open the Demo Student Workspace below.'
+        'Please log in to continue to your student dashboard.'
       );
     }
   }, [mode]);
@@ -114,7 +114,7 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode, onNavigate }) => {
     } catch {
       setLoading(false);
       setServerNotice(
-        'Unable to reach the authentication service right now. Please try again in a moment, or continue with the Demo Student Workspace below.'
+        'Unable to reach the authentication service right now. Please try again in a moment.'
       );
     }
   };
@@ -181,6 +181,8 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode, onNavigate }) => {
                 error={errors.fullName}
                 icon={<User className="w-4 h-4" />}
                 autoComplete="name"
+                required
+                maxLength={120}
               />
             )}
 
@@ -271,27 +273,7 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode, onNavigate }) => {
             </Button>
           </form>
 
-          {/* Honest Demonstration Workspace Preview Option */}
           <div className="mt-6 pt-6 border-t border-[#E6EDF4] space-y-3">
-            <div className="bg-[#F1F9FF] border border-[#D8ECFF] rounded-lg p-3.5 space-y-2.5">
-              <div className="flex items-start gap-2 text-xs text-[#101820]">
-                <Info className="w-4 h-4 text-[#0788F9] shrink-0 mt-0.5" aria-hidden="true" />
-                <p className="leading-relaxed">
-                  <strong>Frontend Preview Mode:</strong> Explore the student dashboard, resume analyzer, assessments, and skill report with clearly labelled demonstration data.
-                </p>
-              </div>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                fullWidth
-                onClick={() => onNavigate('/dashboard')}
-              >
-                <span>Open Demo Student Workspace</span>
-                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-              </Button>
-            </div>
-
             <div className="text-center text-sm text-[#65717D]">
               {mode === 'login' && (
                 <p>
