@@ -18,6 +18,11 @@ import { ProgressBar } from '../components/ui/ProgressBar';
 import { displayStudentName, StudentAvatar } from '../components/ui/StudentAvatar';
 import { ResumeFileDetails, StudentProfile } from '../types/saarthi';
 
+/** Joins the filled-in parts, or says that nothing was added. */
+function orNotAdded(...parts: string[]): string {
+  return parts.filter((p) => p?.trim()).join(', ') || 'Not added';
+}
+
 interface ProfilePageProps {
   profile: StudentProfile;
   profileCompletion: number;
@@ -139,7 +144,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             )}
             {profile.careerGoal && (
               <p className="text-xs text-[#0788F9] font-medium mt-0.5">
-                Target Track: {profile.careerGoal}
+                Career Goal: {profile.careerGoal}
               </p>
             )}
           </div>
@@ -290,16 +295,16 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             <div className="space-y-3 text-sm">
               <div className="flex items-center gap-3 text-[#65717D]">
                 <Mail className="w-4 h-4 text-[#0788F9] shrink-0" aria-hidden="true" />
-                <span>{profile.email}</span>
+                <span>{orNotAdded(profile.email)}</span>
               </div>
               <div className="flex items-center gap-3 text-[#65717D]">
                 <Phone className="w-4 h-4 text-[#0788F9] shrink-0" aria-hidden="true" />
-                <span>{profile.phone}</span>
+                <span>{orNotAdded(profile.phone)}</span>
               </div>
               <div className="flex items-center gap-3 text-[#65717D]">
                 <MapPin className="w-4 h-4 text-[#0788F9] shrink-0" aria-hidden="true" />
                 <span>
-                  {profile.city}, {profile.state}
+                  {orNotAdded(profile.city, profile.state)}
                 </span>
               </div>
             </div>
@@ -316,11 +321,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               </div>
               <div className="space-y-1 text-sm">
                 <p className="font-semibold text-[#101820]">
-                  {profile.degree} — {profile.branch}
+                  {[profile.degree, profile.branch].filter((v) => v.trim()).join(' — ') || 'Not added'}
                 </p>
-                <p className="text-[#65717D]">{profile.institution}</p>
+                <p className="text-[#65717D]">Institution: {orNotAdded(profile.institution)}</p>
                 <p className="text-xs font-[family-name:var(--font-mono)] text-[#0788F9] tabular-nums">
-                  Graduation: {profile.graduationYear} · CGPA: {profile.cgpa}
+                  Graduation: {orNotAdded(profile.graduationYear)} · CGPA: {orNotAdded(profile.cgpa)}
                 </p>
               </div>
             </div>
@@ -329,6 +334,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           {/* Listed Skills */}
           <section className="lg:col-span-6 bg-white border border-[#E6EDF4] rounded-xl p-6 space-y-4">
             <h2 className="text-base font-semibold text-[#101820]">Profile Skills</h2>
+            {profile.skills.length === 0 && <p className="text-sm text-[#65717D]">Not added</p>}
             <div className="flex flex-wrap gap-2">
               {profile.skills.map((skill) => (
                 <span

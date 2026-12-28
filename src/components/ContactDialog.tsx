@@ -23,7 +23,7 @@ export const ContactDialog: React.FC<ContactDialogProps> = ({ open, onClose }) =
       return;
     }
     setContactNotice(
-      'Preview only: No live messaging backend is connected yet. Connect your support API endpoint to deliver inquiries.'
+      'SAARTHI cannot send messages from this form yet, so your message was not delivered. Please use the contact email in the footer.'
     );
   };
 

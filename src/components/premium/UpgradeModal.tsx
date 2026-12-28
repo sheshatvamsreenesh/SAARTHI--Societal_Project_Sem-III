@@ -16,7 +16,7 @@ import {
 import { Button } from '../ui/Buttons';
 import { formatTrialEnd } from './PremiumGate';
 
-type Step = 'choose' | 'confirm' | 'trial-started' | 'upgraded';
+type Step = 'choose' | 'confirm' | 'confirm-trial' | 'trial-started' | 'upgraded';
 
 /**
  * Upgrade dialog: what the locked feature does, Free vs Premium, the one-time
@@ -174,7 +174,27 @@ export const UpgradeModal: React.FC<{ feature?: PremiumFeatureKey; onClose: () =
                 </div>
               </div>
 
-              {step === 'confirm' ? (
+              {step === 'confirm-trial' ? (
+                <div className="bg-[#F8FAFC] border border-[#E6EDF4] rounded-lg p-4 space-y-3">
+                  <p className="text-sm font-semibold text-[#101820]">Start your {TRIAL_DAYS}-day trial now?</p>
+                  <p className="text-sm text-[#4B5865] leading-relaxed">
+                    The {TRIAL_DAYS} days begin as soon as you confirm. The trial can be used once per account, costs nothing and never renews.
+                  </p>
+                  {error && (
+                    <p role="alert" className="text-xs text-[#B91C1C]">
+                      {error}
+                    </p>
+                  )}
+                  <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+                    <Button variant="outline" size="sm" onClick={() => setStep('choose')} disabled={busy}>
+                      Not now
+                    </Button>
+                    <Button size="sm" onClick={() => void startTrial()} loading={busy}>
+                      Start trial now
+                    </Button>
+                  </div>
+                </div>
+              ) : step === 'confirm' ? (
                 <div className="bg-[#F8FAFC] border border-[#E6EDF4] rounded-lg p-4 space-y-3">
                   <p className="text-sm font-semibold text-[#101820]">Confirm demo upgrade</p>
                   <p className="text-sm text-[#4B5865] leading-relaxed">
@@ -212,7 +232,7 @@ export const UpgradeModal: React.FC<{ feature?: PremiumFeatureKey; onClose: () =
                       {trialBlockedReason ? (
                         <p className="text-xs text-[#65717D]">{trialBlockedReason}</p>
                       ) : (
-                        <Button variant="secondary" size="sm" fullWidth onClick={() => void startTrial()} loading={busy}>
+                        <Button variant="secondary" size="sm" fullWidth onClick={() => setStep('confirm-trial')} disabled={busy}>
                           Start {TRIAL_DAYS}-Day Free Trial
                         </Button>
                       )}

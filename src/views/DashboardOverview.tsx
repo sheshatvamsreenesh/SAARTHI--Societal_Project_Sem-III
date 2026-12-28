@@ -99,6 +99,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   const improveCount = skillReport.filter(
     (s) => s.demonstrationLevel === 'Needs Improvement'
   ).length;
+  const limitedCount = skillReport.filter((s) => s.demonstrationLevel === 'Limited Evidence').length;
   const pendingCount = skillReport.filter(
     (s) => s.demonstrationLevel === 'Not Assessed'
   ).length;
@@ -125,7 +126,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       title: resumeFile
         ? `Resume active: ${resumeFile.fileName}`
         : 'No custom resume uploaded yet — using sample student resume',
-      meta: resumeFile ? resumeFile.uploadedAt : 'Upload PDF/DOCX to test matching',
+      meta: resumeFile ? resumeFile.uploadedAt : 'Upload a PDF to test matching',
       target: '/dashboard/resume',
     },
   ];
@@ -257,7 +258,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 {account ? 'From your submitted assessments' : 'Sample Demonstration Data'}
               </span>
             </div>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="p-3.5 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0]">
                 <p className="font-[family-name:var(--font-mono)] text-xl font-bold text-[#15803D] tabular-nums">
                   {demonstratedCount}
@@ -272,6 +273,14 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 </p>
                 <p className="text-xs font-medium text-[#92400E] mt-0.5">
                   Needs Improvement
+                </p>
+              </div>
+              <div className="p-3.5 rounded-lg bg-[#F8FAFC] border border-[#E6EDF4]">
+                <p className="font-[family-name:var(--font-mono)] text-xl font-bold text-[#101820] tabular-nums">
+                  {limitedCount}
+                </p>
+                <p className="text-xs font-medium text-[#65717D] mt-0.5">
+                  Limited Evidence
                 </p>
               </div>
               <div className="p-3.5 rounded-lg bg-[#F1F9FF] border border-[#D8ECFF]">

@@ -209,7 +209,9 @@ export interface LearningResource {
   title: string;
   category: string;
   provider: string;
-  format: 'Interactive Module' | 'Structured Guide' | 'Practice Set' | 'Documentation';
+  /** YouTube resources only: the subject they are listed under. */
+  subject?: string;
+  format: 'Interactive Module' | 'Structured Guide' | 'Practice Set' | 'Documentation' | 'Video';
   duration: string;
   targetSkills: string[];
   description: string;

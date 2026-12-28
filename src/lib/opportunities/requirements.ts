@@ -98,7 +98,7 @@ const EDUCATION_MENTION =
   /\b(b\.?\s?tech|b\.\s?e\b|bca|mca|b\.?\s?sc|m\.?\s?sc|b\.?\s?com|m\.?\s?com|bba|mba|pgdm|m\.?\s?tech|bachelor(?:'s)?|master(?:'s)?|graduates?|graduation|undergraduate|post[\s-]?graduate|degree|diploma|12th|class\s+xii|higher\s+secondary|pass[\s-]?outs?|batch|(?:pre[\s-]?)?final[\s-]year)\b/i;
 const EXPERIENCE_PATTERN =
   /(?:(?:minimum|min\.?|at\s+least|atleast)\s+)?(\d{1,2}(?:\.\d)?)\s*(?:\+|plus)?\s*(?:(?:-|–|to)\s*(\d{1,2})\s*)?\+?\s*(years?|yrs?|months?)\b(?:\s+of)?(?:\s+(?:relevant|professional|industry|work|hands[\s-]on|prior))*\s+(?:experience|exp\b)/i;
-const EXPERIENCE_PATTERN_2 = /\bexperience\s*(?:of|:|-)?\s*(?:minimum|min\.?|at\s+least)?\s*(\d{1,2}(?:\.\d)?)\s*\+?\s*(years?|yrs?|months?)\b/i;
+const EXPERIENCE_PATTERN_2 = /\bexperience\s*(?:of|:|-)?\s*(?:minimum|min\.?|at\s+least)?\s*(\d{1,2}(?:\.\d)?)\s*\+?\s*(?:(?:-|–|to)\s*\d{1,2}(?:\.\d)?\s*)?\+?\s*(years?|yrs?|months?)\b/i;
 const FRESHER_PATTERN = /\b(freshers?|no\s+(?:prior\s+)?experience\s+(?:required|needed)|0\s*(?:-|–|to)\s*\d+\s*(?:years?|yrs?))\b/i;
 const CERTIFICATION_PATTERN = /\b(certified|certification|certificate)\b/i;
 const CERTIFICATION_PERK = /\b(provide|provided|offer(?:ed)?|will\s+(?:get|receive|be\s+given)|on\s+completion|upon\s+completion|completion\s+certificate|certificate\s+of\s+(?:completion|internship)|internship\s+certificate|experience\s+certificate|letter\s+of\s+recommendation)\b/i;

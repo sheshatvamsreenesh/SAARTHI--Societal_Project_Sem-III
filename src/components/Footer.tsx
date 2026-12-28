@@ -149,7 +149,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               </li>
               <li className="flex items-start gap-2.5">
                 <ShieldCheck className="w-4 h-4 text-[#0788F9] shrink-0 mt-0.5" aria-hidden="true" />
-                <span>Phase-I Frontend Architecture Preview</span>
+                <span>Student project: demo and live listings are labelled</span>
               </li>
             </ul>
           </div>
@@ -157,7 +157,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
 
         <div className="mt-12 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#94A7BA]">
           <p>© {new Date().getFullYear()} SAARTHI. Career Guidance &amp; Candidate Skill Verification Platform.</p>
-          <p>Sample data shown for demonstration; ready for backend API integration.</p>
+          <p>Listings marked Demo are invented examples. Live listings come from Jooble and registered companies.</p>
         </div>
       </div>
     </footer>

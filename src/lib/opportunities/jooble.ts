@@ -135,6 +135,7 @@ export function cleanDescription(html: string | undefined): string {
     .map((line) => cleanText(line))
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
+    .replace(/(^|\n)(• [^\n]*)\n+(?=• )/g, '$1$2\n')
     .trim();
 }
 

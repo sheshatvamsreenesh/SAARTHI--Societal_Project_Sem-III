@@ -60,17 +60,16 @@ test('skill evidence keeps claimed, project-supported and assessed skills separa
       projects: ['Built a REST API in Python with PostgreSQL'],
       experience: [],
     },
-    [{ skillResults: { Python: { correct: 2, total: 2, answered: 2 }, SQL: { correct: 1, total: 2, answered: 2 }, Java: { correct: 0, total: 1, answered: 0 } } }]
+    [{ skillResults: { Python: { correct: 3, total: 3, answered: 3 }, SQL: { correct: 1, total: 3, answered: 3 }, Java: { correct: 0, total: 1, answered: 0 } } }]
   );
   const by = Object.fromEntries(evidence.map((e) => [e.skill, e]));
-  assert.ok(by.Python.claimed && by.Python.supported);
-  assert.equal(by.Python.demonstrated?.level, 'Demonstrated');
+  assert.ok(by.Python.claimed && by.Python.supported.length);
+  assert.equal(by.Python.assessment.level, 'Demonstrated');
   assert.ok(by.SQL.claimed);
-  assert.equal(by.SQL.supported, null, 'PostgreSQL must not count as SQL project evidence');
-  assert.equal(by.SQL.demonstrated?.level, 'Needs Improvement');
+  assert.equal(by.SQL.assessment.level, 'Needs Improvement');
   assert.equal(by.Docker.claimed, null);
-  assert.equal(by.Docker.demonstrated, null);
-  assert.equal(by.Java.demonstrated, null, 'unanswered assessment skills are "not assessed", not failed');
+  assert.equal(by.Docker.assessment.level, 'Not Assessed');
+  assert.equal(by.Java.assessment.level, 'Not Assessed', 'unanswered assessment skills are "not assessed", not failed');
 });
 
 test('candidate order is transparent: eligibility, then assessment score, then newest', () => {

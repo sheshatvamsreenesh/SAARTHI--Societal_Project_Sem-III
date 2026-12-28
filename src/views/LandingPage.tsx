@@ -28,9 +28,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ currentPath, onNavigat
   const [contactOpen, setContactOpen] = useState(false);
 
   const visibleOpportunities = useMemo(() => {
-    const primary = SAMPLE_OPPORTUNITIES.filter((o) => o.tabGroup === activeTab);
-    const secondary = SAMPLE_OPPORTUNITIES.filter((o) => o.tabGroup !== activeTab);
-    return [...primary, ...secondary].slice(0, 8);
+    // Each tab shows only its own listings.
+    return SAMPLE_OPPORTUNITIES.filter((o) => o.tabGroup === activeTab).slice(0, 8);
   }, [activeTab]);
 
   const handleHeroSearch = (query: string) => {
@@ -127,7 +126,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ currentPath, onNavigat
                 </button>
               </div>
 
-              {/* 4-column x 2-row Grid */}
+              {/* 4-column grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
                 {visibleOpportunities.map((opportunity) => (
                   <OpportunityCard
@@ -223,7 +222,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ currentPath, onNavigat
                   <p className="text-xs text-white/95 flex items-center gap-1.5">
                     <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     <span>
-                      Preview notice: Email alert preference validated locally. Connect a backend mailing service to send real updates.
+                      Thank you. SAARTHI does not send email updates yet, so your address was not saved. New listings appear on the Opportunities page.
                     </span>
                   </p>
                 )}

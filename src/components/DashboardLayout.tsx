@@ -67,7 +67,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const demoNotifications = [
     {
       id: 'n1',
-      title: 'Skill Assessment Scheduled (Demo)',
+      title: 'Skill Assessment Required (Demo)',
       detail: 'Frontend Engineering & TypeScript module is ready.',
       target: '/dashboard/assessments',
     },
