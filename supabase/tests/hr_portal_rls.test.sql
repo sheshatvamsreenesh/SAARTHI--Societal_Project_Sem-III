@@ -129,12 +129,15 @@ values ('00000000-0000-0000-0000-0000000000f1', auth.uid(), '00000000-0000-0000-
 insert into public.applications (id, user_id, opportunity_id, opportunity, assessment_module_id)
 values ('00000000-0000-0000-0000-0000000000e1', auth.uid(), 'co-11111111111111111111111111111111', '{"title":"Backend Developer Intern"}', 'assess-backend-core');
 insert into public.eligibility_checks (user_id, resume_id, opportunity_id, opportunity, requirements, overall_status, met_count, missing_count)
-values (auth.uid(), '00000000-0000-0000-0000-0000000000f1', 'co-11111111111111111111111111111111', '{}', '[]', 'partially_eligible', 2, 1);
+values (auth.uid(), '00000000-0000-0000-0000-0000000000f1', 'co-11111111111111111111111111111111', '{}',
+        '[{"requirement":"Python","category":"skill","level":"mandatory","status":"Met","blocking":false,"assessmentTags":["Python"]},
+          {"requirement":"SQL","category":"skill","level":"mandatory","status":"Met","blocking":false,"assessmentTags":["SQL"]}]', 'partially_eligible', 2, 1);
 update public.applications set eligibility_status = 'Partially Eligible' where id = '00000000-0000-0000-0000-0000000000e1';
 -- Existing assessment flow (server-scored) still works for students.
 select tests.check(jsonb_array_length(public.start_assessment('assess-backend-core', 'co-11111111111111111111111111111111') -> 'questions') > 0, 'student can still start an assessment');
 select tests.check((public.submit_assessment((select id from public.assessment_attempts where status = 'in_progress' limit 1), '{}'::jsonb) ->> 'total')::int > 0, 'student can still submit an assessment');
 select tests.check((select assessment_status from public.applications where id = '00000000-0000-0000-0000-0000000000e1') = 'Completed', 'assessment completion still updates the student application');
+select tests.check((public.submit_application('co-11111111111111111111111111111111', '{"title":"Backend Developer Intern"}', 'assess-backend-core') ->> 'submittedAt') is not null, 'student submits the application explicitly');
 select tests.check(public.start_premium_trial() is not null, 'Free -> 3-day Premium trial still works');
 select tests.check((select trial_ends_at > now() from public.profiles where id = auth.uid()), 'trial end time is recorded on the student profile as before');
 select tests.check((select count(*) from public.application_reviews) = 0, 'student cannot read recruitment reviews');
@@ -145,10 +148,10 @@ select tests.expect_error($$insert into public.applications (user_id, opportunit
   '%OPPORTUNITY_NOT_OPEN%', 'student cannot apply to a closed company opportunity');
 select tests.expect_error($$insert into public.applications (user_id, opportunity_id, opportunity) values (auth.uid(), 'co-99999999999999999999999999999999', '{}')$$,
   '%OPPORTUNITY_NOT_OPEN%', 'student cannot apply to a non-existent company opportunity');
-select tests.expect_error($$update public.applications set opportunity_id = 'co-22222222222222222222222222222222' where id = '00000000-0000-0000-0000-0000000000e1'$$,
-  '%OPPORTUNITY_NOT_OPEN%', 'student cannot move an application onto a closed opportunity');
 insert into public.applications (user_id, opportunity_id, opportunity) values (auth.uid(), 'opp-sample-role', '{}');
 select tests.check(true, 'sample/Jooble applications are unaffected by the guard');
+select tests.expect_error($$update public.applications set opportunity_id = 'co-22222222222222222222222222222222' where opportunity_id = 'opp-sample-role'$$,
+  '%OPPORTUNITY_NOT_OPEN%', 'student cannot move an application onto a closed opportunity');
 
 -- Student B: resume but no application to Acme.
 select tests.login('00000000-0000-0000-0000-00000000a002');

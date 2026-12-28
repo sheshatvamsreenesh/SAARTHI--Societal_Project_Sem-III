@@ -1,0 +1,39 @@
+-- NOT A MIGRATION. NOT RUN AUTOMATICALLY. Needs the project owner's approval.
+-- Run each block by itself in the Supabase SQL Editor after the 20261228 migrations.
+-- These blocks change production rows, so read them and replace the placeholders first.
+
+-- ---------------------------------------------------------------------------
+-- A. Dedicated administrator (required: after the migration a recruiter is no
+--    longer accepted as an administrator, so approvals wait until this is done)
+-- 1. Register a NEW account on the site with the normal student form, using an
+--    address that is not used by any recruiter, and confirm its email.
+-- 2. Replace the placeholder and run. It then signs in at /hr/login/.
+-- ---------------------------------------------------------------------------
+-- insert into public.platform_admins (user_id)
+-- select id from auth.users where email = 'REPLACE-WITH-ADMIN-EMAIL'
+-- on conflict (user_id) do nothing;
+
+-- Optional clean-up: list recruiters who are still in platform_admins (they have no
+-- administrator rights any more), then remove them if you agree.
+-- select u.email from public.platform_admins a join auth.users u on u.id = a.user_id
+--   join public.company_recruiters r on r.user_id = a.user_id;
+-- delete from public.platform_admins a using public.company_recruiters r where r.user_id = a.user_id;
+
+-- ---------------------------------------------------------------------------
+-- B. Replace the real company name on the demo company and mark it as Demo.
+--    Listings, applications and reviews stay linked: only the shown name, website
+--    and marker change. "Nakshatra Demo Systems" is an invented name on the
+--    reserved .example domain.
+-- ---------------------------------------------------------------------------
+-- 1. Check which row it is:
+-- select id, name, website, email_domain, status from public.companies where name ilike '%tata%' or name ilike '%tcs%';
+-- 2. Update exactly that row:
+-- update public.companies
+--    set name = 'Nakshatra Demo Systems', website = 'https://nakshatra-demo.example', website_domain = 'nakshatra-demo.example',
+--        description = 'Invented company used to demonstrate SAARTHI. Its listings are not real vacancies.', is_demo = true
+--  where id = 'REPLACE-WITH-COMPANY-ID';
+-- 3. Check its listings for the real name in titles or descriptions and edit them in the HR portal:
+-- select id, title from public.company_opportunities where company_id = 'REPLACE-WITH-COMPANY-ID' and (title || description) ~* 'tata|tcs';
+--
+-- If you prefer to keep a real company and only correct its spelling instead of B:
+-- update public.companies set name = 'Tata Consultancy Services' where name = 'Tata Consultency Services';
