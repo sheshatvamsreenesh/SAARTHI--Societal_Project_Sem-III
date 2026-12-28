@@ -1,5 +1,5 @@
 -- NOT A MIGRATION. For a RESTORED COPY in a new, empty Supabase project only
--- (docs/PRODUCTION_MIGRATION_RUNBOOK.md, step 1). Never run it on production.
+-- (docs/BACKUP_AND_RESTORE.md, part C). Never run it on production.
 -- "supabase db dump" leaves out what a project adds to the auth and storage
 -- schemas: SAARTHI adds this sign-up trigger and these file access rules.
 create trigger on_auth_user_created

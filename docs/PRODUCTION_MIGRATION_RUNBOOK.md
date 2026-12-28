@@ -5,73 +5,23 @@ owner's explicit approval. Do the steps in order and stop at the first problem.
 
 ## Step 1: Backup and restore test (production is only read)
 
-The project is on Supabase's Free plan, which has no automatic backups.
-
-You need: Docker Desktop (running), Node.js, `psql` 17 and the database password.
-Work in a new private folder **outside this repository**. The files hold personal
-data, password hashes and login tokens: never commit, email or upload them.
-
-If you do not know the database password, resetting it in the dashboard changes a
-production setting, so treat that as an **APPROVAL** step.
-
-1. In the SAARTHI project, press **Connect** and copy the **Session pooler**
-   connection string. Put the password in it (special characters URL-encoded).
-2. Export. Replace `SOURCE_URL` and keep the quotes:
-
-   ```bash
-   npx supabase db dump --remote="SOURCE_URL" -f roles.sql --role-only
-   ```
-   ```bash
-   npx supabase db dump --remote="SOURCE_URL" -f schema.sql
-   ```
-   ```bash
-   npx supabase db dump --remote="SOURCE_URL" -f data.sql --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes"
-   ```
-
-   All three files must exist and not be empty.
-3. The export does not contain the uploaded resume PDFs. Download the `resumes`
-   bucket separately (Dashboard, Storage). The migrations do not touch these files.
-4. Create a **new, empty** Supabase project (for example `saarthi-restore-test`) and
-   copy its own connection string. Check the project reference: it must **not** be
-   the SAARTHI one.
-5. Restore into the new project. Replace `TEST_URL`:
-
-   ```bash
-   psql --single-transaction --variable ON_ERROR_STOP=1 --file roles.sql --file schema.sql --command 'SET session_replication_role = replica' --file data.sql --dbname "TEST_URL"
-   ```
-
-   If `roles.sql` or an `OWNER TO "supabase_admin"` line is refused, follow the
-   troubleshooting notes in Supabase's guide (link below).
-6. In the **new** project's SQL Editor, run
-   `supabase/manual/restore_auth_and_storage_rules.sql`.
-7. Run this in both projects. The results must be the same:
-
-   ```sql
-   select (select count(*) from auth.users) as users, (select count(*) from public.profiles) as profiles,
-     (select count(*) from public.applications) as applications, (select count(*) from public.resumes) as resumes,
-     (select count(*) from public.eligibility_checks) as checks, (select count(*) from public.assessment_attempts) as attempts,
-     (select count(*) from public.application_reviews) as reviews, (select count(*) from public.company_opportunities) as opportunities,
-     (select md5(string_agg(a::text, '|' order by a.id)) from public.applications a) as applications_fingerprint,
-     (select md5(string_agg(p::text, '|' order by p.id)) from public.profiles p) as profiles_fingerprint;
-   ```
-8. Optional but recommended: rehearse steps 2 and 3 in the new project.
-9. Keep the files somewhere safe and encrypted. Delete the test project when finished:
-   it holds a full copy of the personal data.
-
-Make a fresh export right before step 3 if anything changed since this one.
+Follow `docs/BACKUP_AND_RESTORE.md` completely. The backup counts only after the
+restored copy has passed every check there. Make a fresh backup right before step 3
+if anything changed since.
 
 **If production ever has to be recovered:** an export is restored into a *new, empty*
 project, not over the existing one. The site is then pointed to that project (Vercel
 variables, Auth settings and stored files are set up again).
 
-## Step 2: Replacement administrator, before any migration
+## Step 2: Replacement administrator, before any migration (done 28 December 2026)
 
 A recruiter is currently the only administrator. The first migration stops with
 `SEPARATE_ADMIN_REQUIRED`, changing nothing, until a separate one exists.
 
 1. On the live site, register a **new** account with the normal student form at
    `/register/`. Use an address that is not used by a student, recruiter or
-   protected account. Confirm its email.
+   protected account, and check that you can open its inbox: while **Confirm email** is
+   off, Supabase marks every address as confirmed without sending anything.
 2. **APPROVAL.** In the SQL Editor, replace the placeholder and run. It must return one row:
 
    ```sql
