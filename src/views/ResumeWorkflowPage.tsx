@@ -25,7 +25,7 @@ import { EligibilityReport } from '../components/eligibility/EligibilityReport';
 import { ResumeDetails } from '../components/eligibility/ResumeDetails';
 import { withOpportunityContext } from '../lib/opportunities/catalog';
 import { buildOpportunityOptions } from '../lib/opportunities/options';
-import { formatFileSize, formatDateTime, resumeFileDetails } from '../lib/workspace/derive';
+import { formatFileSize, formatDateTime, latestChecks, resumeFileDetails } from '../lib/workspace/derive';
 import {
   EligibilityOverall,
   EligibilityResult,
@@ -82,11 +82,12 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
     [initialOpportunity, keptOpportunity, account]
   );
 
+  // Without a role in the URL, continue with the role checked last instead of checking an unrelated one.
   const [selectedOppId, setSelectedOppId] = useState(
     initialOpportunity?.id ||
       (initialOpportunityId && opportunityOptions.some((o) => o.id === initialOpportunityId)
         ? initialOpportunityId
-        : SAMPLE_OPPORTUNITIES[0].id)
+        : (account && latestChecks(account)[0]?.opportunityId) || SAMPLE_OPPORTUNITIES[0].id)
   );
   const [dragActive, setDragActive] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number>(resumeFile ? 100 : 0);

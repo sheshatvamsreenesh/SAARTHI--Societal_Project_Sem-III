@@ -79,7 +79,10 @@ export function buildCareerPlan(snapshot: AccountWorkspaceSnapshot, now: Date = 
   }
 
   // Results of the latest resume only (one per role), under the current matching rules.
-  const checks = latestChecks(snapshot);
+  // A role with none of its mandatory skills met does not guide the plan when the student has a closer one.
+  const latest = latestChecks(snapshot);
+  const close = latest.filter((c) => c.requirements.some((r) => r.kind === 'mandatory' && (r.category ?? 'skill') === 'skill' && r.status === 'Met'));
+  const checks = close.length ? close : latest;
 
   // 2. Mandatory skills missing from the resume in the student's eligibility checks.
   const missingCounts = new Map<string, { skill: string; roles: string[] }>();

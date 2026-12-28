@@ -197,6 +197,14 @@ describe('skill report, plan and PDF', () => {
     assert.ok(plan.focusSkills.find((f) => f.skill === 'React')!.resources.length > 0, 'React has a resource');
     assert.equal(isEligibilityOutdated(snapshot.eligibility[0], 'new'), true);
   });
+  it('a role with no matching skill does not steer the plan when a closer role exists', () => {
+    const requirement = (skill: string, status: string) => ({ id: skill, kind: 'mandatory', category: 'skill', requirement: skill, status, blocking: true, evidence: '', reason: '' });
+    const near = { ...snapshot.eligibility[1], opportunityId: 'near', opportunity: listing({ id: 'near', title: 'Near' }), requirements: [requirement('Python', 'Met'), requirement('Excel', 'Missing')] };
+    const plan = buildCareerPlan({ ...snapshot, eligibility: [...snapshot.eligibility, near] } as unknown as AccountWorkspaceSnapshot);
+    assert.deepEqual(plan.closestRoles.map((r) => r.title), ['Near']);
+    const focus = plan.focusSkills.map((f) => f.skill);
+    assert.ok(focus.includes('Excel') && !focus.includes('React'));
+  });
   it('builds a readable PDF', async () => {
     const pdf = await PDFDocument.load(await buildProgressReport(snapshot));
     assert.ok(pdf.getPageCount() >= 1);
