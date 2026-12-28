@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Search, Users } from 'lucide-react';
+import { formatDuration, isUnusuallyShort } from '../../lib/assessment/policy';
 import { RECRUITMENT_STATUSES, type CandidateRow } from '../../lib/hr/types';
 import { StatusBadge } from '../ui/StatusBadge';
 import { EligibilityBadge, ELIGIBILITY_LABELS, RECRUITMENT_TONES, formatDate } from './hrUi';
@@ -33,7 +34,7 @@ export const CandidateTable: React.FC<{
       if (opportunity !== 'all' && r.opportunityId !== opportunity) return false;
       if (status !== 'all' && r.recruitmentStatus !== status) return false;
       if (eligibility !== 'all' && (r.eligibilityOverall ?? 'none') !== eligibility) return false;
-      if (term && !`${r.candidateName} ${r.opportunityTitle}`.toLowerCase().includes(term)) return false;
+      if (term && !`${r.candidateName} ${r.candidateEmail ?? ''} ${r.institution ?? ''} ${r.opportunityTitle}`.toLowerCase().includes(term)) return false;
       return true;
     });
   }, [rows, q, opportunity, status, eligibility]);
@@ -54,7 +55,7 @@ export const CandidateTable: React.FC<{
         <label className="md:col-span-4 relative flex items-center">
           <span className="sr-only">Search candidates</span>
           <Search className="w-4 h-4 text-[#65717D] absolute left-3 pointer-events-none" aria-hidden="true" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or role" className={`${selectClass} w-full pl-9`} />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name, email or role" className={`${selectClass} w-full pl-9`} />
         </label>
         <select aria-label="Filter by opportunity" className={`${selectClass} md:col-span-3`} value={opportunity} onChange={(e) => setOpportunity(e.target.value)}>
           <option value="all">All opportunities</option>
@@ -91,12 +92,25 @@ export const CandidateTable: React.FC<{
               <tr key={r.applicationId} className="hover:bg-[#F8FBFF]">
                 <td className="px-4 py-3">
                   <Link href={`/hr/candidates/${r.applicationId}/`} className="font-semibold text-[#101820] hover:text-[#0788F9]">{r.candidateName}</Link>
+                  {(r.candidateEmail || r.institution) && (
+                    <span className="block text-xs text-[#65717D] break-all">{r.candidateEmail || r.institution}</span>
+                  )}
                 </td>
                 <td className="px-4 py-3 text-[#65717D]">{r.opportunityTitle}</td>
                 <td className="px-4 py-3 text-[#65717D] whitespace-nowrap">{formatDate(r.appliedAt)}</td>
                 <td className="px-4 py-3"><EligibilityBadge overall={r.eligibilityOverall} /></td>
-                <td className="px-4 py-3 text-[#101820] tabular-nums whitespace-nowrap">{assessmentLabel(r)}</td>
-                <td className="px-4 py-3"><StatusBadge label={r.recruitmentStatus} tone={RECRUITMENT_TONES[r.recruitmentStatus]} showIcon={false} /></td>
+                <td className="px-4 py-3 text-[#101820] tabular-nums whitespace-nowrap">
+                  {assessmentLabel(r)}
+                  {r.assessmentSubmittedAt && (
+                    <span className="block text-xs text-[#65717D]">
+                      {formatDuration(r.assessmentDurationSeconds)} · Attempt {r.assessmentAttemptNumber ?? 1} · {formatDate(r.assessmentSubmittedAt)}
+                    </span>
+                  )}
+                  {isUnusuallyShort(r.assessmentDurationSeconds, r.assessmentTotal) && <span className="block text-xs text-[#92400E]">Short completion time</span>}
+                </td>
+                <td className="px-4 py-3"><StatusBadge label={r.recruitmentStatus} tone={RECRUITMENT_TONES[r.recruitmentStatus]} showIcon={false} />
+                  {r.recruitmentStatus === 'Interview Scheduled' && r.interviewAt && <span className="block text-xs text-[#65717D] mt-1">{formatDate(r.interviewAt, true)}</span>}
+                </td>
               </tr>
             ))}
             {filtered.length === 0 && (

@@ -6,12 +6,12 @@ import { adminReviewCompany, adminReviewRecruiter } from '../../app/hr/actions';
 import { Button } from '../ui/Buttons';
 import { ConfirmDialog } from '../ui/States';
 import { StatusBadge } from '../ui/StatusBadge';
-import { formatDate } from './hrUi';
+import { formatDate, statusLabel } from './hrUi';
 
 export interface AdminCompany {
   id: string; name: string; website: string; websiteDomain: string; emailDomain: string; domainMatch: boolean;
   industry: string; description: string; location: string; status: string; reviewNote: string;
-  submittedAt: string | null; createdAt: string;
+  submittedAt: string | null; createdAt: string; isDemo?: boolean; reviewedAt?: string | null;
   recruiters: { userId: string; fullName: string; email: string; designation: string; phone: string; role: string; status: string; createdAt: string }[];
 }
 
@@ -25,12 +25,13 @@ export const AdminCompanyReview: React.FC<{ companies: AdminCompany[] }> = ({ co
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ company: AdminCompany; decision: 'approved' | 'rejected' } | null>(null);
+  const [rejecting, setRejecting] = useState<AdminCompany['recruiters'][number] | null>(null);
 
   const decide = async (company: AdminCompany, decision: 'approved' | 'rejected') => {
     setBusy(company.id);
     const result = await adminReviewCompany({ companyId: company.id, decision, note: notes[company.id] ?? '' });
     setBusy(null);
-    setMessage(result.ok ? `${company.name}: ${decision}.` : result.error);
+    setMessage(result.ok ? `${company.name}: ${statusLabel(decision)}.` : result.error);
     if (result.ok) router.refresh();
   };
 
@@ -53,10 +54,11 @@ export const AdminCompanyReview: React.FC<{ companies: AdminCompany[] }> = ({ co
             <div>
               <h2 className="text-lg font-semibold text-[#101820]">{c.name}</h2>
               <p className="text-sm text-[#65717D]">{c.website} · {c.industry || 'Industry not set'} · {c.location || 'Location not set'}</p>
-              <p className="text-xs text-[#65717D]">Registered {formatDate(c.createdAt)}{c.submittedAt ? ` · submitted ${formatDate(c.submittedAt)}` : ''}</p>
+              <p className="text-xs text-[#65717D]">Registered {formatDate(c.createdAt)}{c.submittedAt ? ` · submitted ${formatDate(c.submittedAt)}` : ''}{c.reviewedAt ? ` · last reviewed ${formatDate(c.reviewedAt)}` : ''}</p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <StatusBadge label={c.status.replace('_', ' ')} tone={TONE[c.status] ?? 'neutral'} showIcon={false} />
+              {c.isDemo && <StatusBadge label="Demo" tone="amber" showIcon={false} />}
+              <StatusBadge label={statusLabel(c.status)} tone={TONE[c.status] ?? 'neutral'} showIcon={false} />
               <StatusBadge label={c.domainMatch ? 'Domains match' : `Domain mismatch: ${c.emailDomain} vs ${c.websiteDomain}`} tone={c.domainMatch ? 'green' : 'amber'} />
             </div>
           </div>
@@ -65,13 +67,13 @@ export const AdminCompanyReview: React.FC<{ companies: AdminCompany[] }> = ({ co
             {c.recruiters.map((r) => (
               <li key={r.userId} className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div className="text-sm">
-                  <p className="font-medium text-[#101820]">{r.fullName} <span className="text-xs text-[#65717D]">({r.role})</span></p>
+                  <p className="font-medium text-[#101820]">{r.fullName} <span className="text-xs text-[#65717D]">({statusLabel(r.role)})</span></p>
                   <p className="text-xs text-[#65717D]">{r.designation} · {r.email} · {r.phone}</p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <StatusBadge label={r.status} tone={TONE[r.status] ?? 'amber'} showIcon={false} />
+                  <StatusBadge label={statusLabel(r.status)} tone={TONE[r.status] ?? 'amber'} showIcon={false} />
                   {r.status !== 'approved' && <Button size="sm" variant="secondary" disabled={busy === r.userId} onClick={() => decideRecruiter(r.userId, 'approved')}>Approve</Button>}
-                  {r.status !== 'rejected' && <Button size="sm" variant="danger" disabled={busy === r.userId} onClick={() => decideRecruiter(r.userId, 'rejected')}>Reject</Button>}
+                  {r.status !== 'rejected' && <Button size="sm" variant="danger" disabled={busy === r.userId} onClick={() => setRejecting(r)}>Reject</Button>}
                 </div>
               </li>
             ))}
@@ -94,6 +96,14 @@ export const AdminCompanyReview: React.FC<{ companies: AdminCompany[] }> = ({ co
         confirmLabel={confirm?.decision === 'approved' ? 'Approve' : 'Reject'}
         onCancel={() => setConfirm(null)}
         onConfirm={() => { const c = confirm; setConfirm(null); if (c) void decide(c.company, c.decision); }}
+      />
+      <ConfirmDialog
+        open={Boolean(rejecting)}
+        title={`Reject ${rejecting?.fullName || 'this recruiter'}?`}
+        description={`${rejecting?.email ?? 'The recruiter'} will lose access to the company’s opportunities and candidate data. The company itself stays as it is, and you can approve the recruiter again later.`}
+        confirmLabel="Reject Recruiter"
+        onCancel={() => setRejecting(null)}
+        onConfirm={() => { const r = rejecting; setRejecting(null); if (r) void decideRecruiter(r.userId, 'rejected'); }}
       />
     </div>
   );

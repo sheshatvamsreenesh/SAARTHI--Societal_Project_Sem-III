@@ -1,6 +1,6 @@
 import { ShieldCheck } from 'lucide-react';
 import { CompanyDetailsForm } from '../../../../components/hr/CompanyDetailsForm';
-import { Card, PageHeader, formatDate } from '../../../../components/hr/hrUi';
+import { Card, PageHeader, formatDate, statusLabel } from '../../../../components/hr/hrUi';
 import { StatusBadge } from '../../../../components/ui/StatusBadge';
 import { requireApprovedHr } from '../../../../lib/hr/session';
 
@@ -9,6 +9,8 @@ export const dynamic = 'force-dynamic';
 export default async function HrCompanyProfilePage() {
   const state = await requireApprovedHr();
   const { company, membership } = state.status;
+  const { data: row } = await state.supabase.from('companies').select('*').eq('id', company.id).maybeSingle();
+  const isDemo = row?.is_demo === true;
   const { data: colleagues } = await state.supabase
     .from('company_recruiters')
     .select('full_name, designation, role, status')
@@ -24,13 +26,14 @@ export default async function HrCompanyProfilePage() {
               <h2 className="text-lg font-semibold text-[#101820]">{company.name}</h2>
               <p className="text-sm text-[#65717D]">{company.website}</p>
             </div>
-            <StatusBadge label="Approved by SAARTHI" tone="green" />
+            {isDemo ? <StatusBadge label="Demo company" tone="amber" showIcon={false} /> : <StatusBadge label="Approved by SAARTHI" tone="green" />}
           </div>
           <CompanyDetailsForm mode="update" initial={{ industry: company.industry, description: company.description, location: company.location }} />
         </Card>
         <div className="lg:col-span-5 space-y-6">
           <Card>
             <h2 className="text-base font-semibold text-[#101820] mb-3 flex items-center gap-2"><ShieldCheck className="w-4 h-4 text-[#15803D]" /> Verification</h2>
+            {isDemo && <p className="text-xs text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg p-3 mb-3">This is an invented company for demonstrations. Students see a Demo badge, and it is never shown as a verified employer.</p>}
             <dl className="space-y-2 text-sm">
               <div className="flex justify-between gap-3"><dt className="text-[#65717D]">Official email domain</dt><dd className="text-[#101820]">{company.emailDomain}</dd></div>
               <div className="flex justify-between gap-3"><dt className="text-[#65717D]">Website domain</dt><dd className="text-[#101820]">{company.websiteDomain}</dd></div>
@@ -48,7 +51,7 @@ export default async function HrCompanyProfilePage() {
                     <p className="text-sm font-medium text-[#101820] truncate">{c.full_name || 'Recruiter'}</p>
                     <p className="text-xs text-[#65717D]">{c.designation} · {c.role === 'owner' ? 'Registered the company' : 'Recruiter'}</p>
                   </div>
-                  <StatusBadge label={c.status} tone={c.status === 'approved' ? 'green' : c.status === 'rejected' ? 'red' : 'amber'} showIcon={false} />
+                  <StatusBadge label={statusLabel(c.status)} tone={c.status === 'approved' ? 'green' : c.status === 'rejected' ? 'red' : 'amber'} showIcon={false} />
                 </li>
               ))}
             </ul>

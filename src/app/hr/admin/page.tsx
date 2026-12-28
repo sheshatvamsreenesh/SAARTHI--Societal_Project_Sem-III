@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { ArrowLeft } from 'lucide-react';
 import { BrandLogo } from '../../../components/BrandLogo';
 import { AdminCompanyReview, type AdminCompany } from '../../../components/hr/AdminCompanyReview';
 import { HrSignOutButton } from '../../../components/hr/HrSignOutButton';
@@ -19,6 +20,9 @@ export default async function HrAdminPage() {
   const { data: isAdmin } = await session.supabase.rpc('is_platform_admin');
   if (isAdmin !== true) redirect('/hr/dashboard/');
   const { data, error } = await session.supabase.rpc('admin_list_companies');
+  // Dedicated administrators have no company, so there is no HR workspace to go back to.
+  const { error: noWorkspace } = await session.supabase.rpc('hr_account_status');
+  const back = noWorkspace ? { href: '/', label: 'Back to SAARTHI Home' } : { href: '/hr/dashboard/', label: 'Back to HR Workspace' };
 
   return (
     <div className="min-h-screen bg-[#F5F8FB]">
@@ -30,6 +34,9 @@ export default async function HrAdminPage() {
         </div>
       </header>
       <main className="max-w-[1100px] mx-auto p-4 sm:p-8 space-y-6">
+        <Link href={back.href} className="inline-flex items-center gap-2 text-sm font-medium text-[#65717D] hover:text-[#101820]">
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" /> {back.label}
+        </Link>
         <div className="space-y-1">
           <h1 className="text-2xl font-bold text-[#101820]">Company approvals</h1>
           <p className="text-sm text-[#65717D]">Email verification and matching domains are signals only. Confirm each company and recruiter independently (for example through the company’s official website or phone line) before approving.</p>

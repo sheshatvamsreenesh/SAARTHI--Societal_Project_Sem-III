@@ -3,6 +3,7 @@ import { ArrowRight, Briefcase, CalendarClock, CheckCircle2, ClipboardList, Eye,
 import { Card, EligibilityBadge, ErrorNotice, PageHeader, RECRUITMENT_TONES, formatDate } from '../../../../components/hr/hrUi';
 import { StatusBadge } from '../../../../components/ui/StatusBadge';
 import { loadCandidates, loadCompanyOpportunities } from '../../../../lib/hr/data';
+import { displayStatus, OPPORTUNITY_STATUS_LABELS } from '../../../../lib/hr/compose';
 import { requireApprovedHr } from '../../../../lib/hr/session';
 import { RECRUITMENT_STATUSES } from '../../../../lib/hr/types';
 
@@ -16,7 +17,7 @@ export default async function HrDashboardPage() {
 
   // Every figure below is counted from the database rows loaded above.
   const metrics = [
-    { label: 'Published opportunities', value: opps.rows.filter((o) => o.status === 'published').length, icon: Briefcase },
+    { label: 'Published opportunities', value: opps.rows.filter((o) => displayStatus(o) === 'published').length, icon: Briefcase },
     { label: 'Total applications', value: rows.length, icon: ClipboardList },
     { label: 'Under review', value: count('Under Review'), icon: Eye },
     { label: 'Shortlisted', value: count('Shortlisted'), icon: Star },
@@ -26,7 +27,7 @@ export default async function HrDashboardPage() {
   const recent = [...rows].sort((a, b) => b.appliedAt.localeCompare(a.appliedAt)).slice(0, 6);
   const perOpportunity = opps.rows
     .filter((o) => o.status !== 'draft')
-    .map((o) => ({ id: o.id, title: o.title, status: o.status, total: rows.filter((r) => r.opportunityId === o.id).length }))
+    .map((o) => ({ id: o.id, title: o.title, status: displayStatus(o), total: rows.filter((r) => r.opportunityId === o.id).length }))
     .sort((a, b) => b.total - a.total)
     .slice(0, 6);
   const maxPerOpp = Math.max(1, ...perOpportunity.map((p) => p.total));
@@ -67,7 +68,7 @@ export default async function HrDashboardPage() {
                 <li key={r.applicationId} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="min-w-0">
                     <Link href={`/hr/candidates/${r.applicationId}/`} className="text-sm font-semibold text-[#101820] hover:text-[#0788F9]">{r.candidateName}</Link>
-                    <p className="text-xs text-[#65717D] truncate">{r.opportunityTitle} · {formatDate(r.appliedAt)}</p>
+                    <p className="text-xs text-[#65717D] truncate">{r.candidateEmail || r.institution ? `${r.candidateEmail || r.institution} · ` : ''}{r.opportunityTitle} · {formatDate(r.appliedAt)}</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <EligibilityBadge overall={r.eligibilityOverall} />
@@ -106,7 +107,7 @@ export default async function HrDashboardPage() {
               <ul className="space-y-3">
                 {perOpportunity.map((p) => (
                   <li key={p.id} className="space-y-1">
-                    <div className="flex justify-between gap-3 text-xs"><span className="text-[#101820] truncate">{p.title}{p.status === 'closed' ? ' (closed)' : ''}</span><span className="tabular-nums text-[#65717D]">{p.total}</span></div>
+                    <div className="flex justify-between gap-3 text-xs"><span className="text-[#101820] truncate">{p.title}{p.status === 'published' ? '' : ` (${OPPORTUNITY_STATUS_LABELS[p.status]})`}</span><span className="tabular-nums text-[#65717D]">{p.total}</span></div>
                     <div className="h-2 rounded-full bg-[#EFF8FF]"><div className="h-2 rounded-full bg-[#0788F9]" style={{ width: `${(p.total / maxPerOpp) * 100}%` }} /></div>
                   </li>
                 ))}

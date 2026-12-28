@@ -1,62 +1,74 @@
-import type { AssessmentSkillResult, ParsedResume } from '../../types/saarthi';
+import type { AssessmentSkillResult, ParsedResume, ResumeSkillEvidence, SkillProficiency } from '../../types/saarthi';
+import { assessmentTagsFor, skillLevel, skillPerformance, type SkillLevel } from '../assessment/policy';
+import { skillEvidence } from '../skills/evidence';
+import { alternativeSkills } from '../skills/taxonomy';
 
 export type SkillEvidenceLevel = {
+  /** Exactly as written in the opportunity. */
   skill: string;
-  /** Listed anywhere in the resume (skills section or text), with the line it was found on. */
+  proficiency: SkillProficiency | null;
   claimed: { evidence: string } | null;
-  /** Mentioned in a project or experience entry of the resume. */
-  supported: { evidence: string } | null;
-  /** Assessment result for a skill tag with the same name, if any. */
-  demonstrated: { correct: number; total: number; level: 'Demonstrated' | 'Needs Improvement' } | null;
+  /** Project and work experience lines that show the skill. */
+  supported: { label: string; evidence: string }[];
+  certifications: { label: string; evidence: string }[];
+  /** Education, summary or similar: shown as context, not as proof. */
+  mentioned: { label: string; evidence: string }[];
+  learning: { evidence: string } | null;
+  assessment: { correct: number; answered: number; level: SkillLevel; tags: string[] };
 };
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function mentions(line: string, skill: string): boolean {
-  const pattern = new RegExp(`(^|[^a-z0-9+#])${escapeRegExp(skill.toLowerCase())}($|[^a-z0-9+#])`, 'i');
-  return pattern.test(line);
-}
+const rows = (list: ResumeSkillEvidence[]) =>
+  Array.from(new Map(list.map((e) => [e.evidence, { label: e.sourceLabel, evidence: e.evidence }])).values()).slice(0, 2);
 
 /**
- * Three separate kinds of evidence per skill, never merged into one score:
- * claimed in the resume, supported by project/experience lines, and shown in
- * assessments (same rule as the student Skill Report: all answers correct).
+ * Evidence per listed skill, from the same matching and assessment rules as the
+ * student's eligibility report, skill report and PDF. One row per listed skill,
+ * in the opportunity's own wording.
  */
 export function classifySkillEvidence(
   skills: string[],
   parsed: Partial<ParsedResume> | null | undefined,
-  assessments: { skillResults: Record<string, AssessmentSkillResult> | null }[]
+  assessments: { moduleTitle?: string | null; submittedAt?: string | null; skillResults: Record<string, AssessmentSkillResult> | null }[]
 ): SkillEvidenceLevel[] {
-  const resumeSkills = parsed?.skills ?? [];
-  const evidenceLines = [...(parsed?.projects ?? []), ...(parsed?.experience ?? [])];
-  const unique = Array.from(new Map(skills.filter(Boolean).map((s) => [s.toLowerCase(), s])).values());
+  const performance = skillPerformance(
+    assessments.map((a) => ({ moduleTitle: a.moduleTitle ?? null, submittedAt: a.submittedAt ?? '1970-01-01', skillResults: a.skillResults }))
+  );
+  const unique = Array.from(new Map(skills.filter((s) => s.trim()).map((s) => [s.trim().toLowerCase(), s.trim()])).values());
 
   return unique.map((skill) => {
-    const key = skill.toLowerCase();
-    const claimedHit = resumeSkills.find((s) => s.skill.toLowerCase() === key);
-    const supportedLine = evidenceLines.find((line) => mentions(line, skill));
-    let demonstrated: SkillEvidenceLevel['demonstrated'] = null;
-    for (const attempt of assessments) {
-      const entry = Object.entries(attempt.skillResults ?? {}).find(([tag]) => tag.toLowerCase() === key);
-      if (entry && entry[1].answered > 0) {
-        const result = entry[1];
-        demonstrated = {
-          correct: result.correct,
-          total: result.total,
-          level: result.correct === result.total ? 'Demonstrated' : 'Needs Improvement',
-        };
-        break;
-      }
-    }
+    const evidence = skillEvidence(skill, parsed);
+    const tags = (alternativeSkills(skill) ?? [skill]).flatMap(assessmentTagsFor);
+    const wanted = new Set([skill, ...tags].map((t) => t.toLowerCase()));
+    const results = performance.filter((p) => wanted.has(p.skill.toLowerCase()) && p.answered > 0);
+    const answered = results.reduce((n, p) => n + p.answered, 0);
+    const correct = results.reduce((n, p) => n + p.correct, 0);
     return {
       skill,
-      claimed: claimedHit ? { evidence: claimedHit.evidence } : null,
-      supported: supportedLine ? { evidence: supportedLine } : null,
-      demonstrated,
+      proficiency: evidence.proficiency,
+      claimed: evidence.listed[0] ? { evidence: evidence.listed[0].evidence } : null,
+      supported: rows([...evidence.projects, ...evidence.experience]),
+      certifications: rows(evidence.certifications),
+      mentioned: rows(evidence.mentionedElsewhere),
+      learning: evidence.learning[0] ? { evidence: evidence.learning[0].evidence } : null,
+      assessment: { answered, correct, level: skillLevel(answered, correct), tags: results.map((r) => r.skill) },
     };
   });
+}
+
+/** Rewrites a message written for the student ("Your resume shows…") for the recruiter. */
+export function recruiterWording(message: string): string {
+  const sentences = message.split(/(?<=[.!?])\s+/).map((s) =>
+    /\badd (?:it|a clarification)\b/i.test(s) ? 'Confirm this with the candidate.' : s
+  );
+  return Array.from(new Set(sentences))
+    .join(' ')
+    .replace(/\bYour\b/g, 'The candidate’s')
+    .replace(/\byour\b/g, 'the candidate’s')
+    .replace(/\bYou have\b/g, 'The candidate has')
+    .replace(/\byou have\b/g, 'the candidate has')
+    .replace(/\byourself\b/g, 'directly')
+    .replace(/\byou\b/g, 'the candidate')
+    .replace(/\bYou\b/g, 'The candidate');
 }
 
 const ELIGIBILITY_RANK: Record<string, number> = {

@@ -3,7 +3,8 @@
 import { headers } from 'next/headers';
 import { getHrState, hrErrorCode } from '../../lib/hr/session';
 import { domainsMatch, isPlausibleDomain, isPublicEmailDomain, normalizeDomain } from '../../lib/hr/domain';
-import { EMPLOYMENT_TYPES, RECRUITMENT_STATUSES, WORK_MODES, type OpportunityStatus, type RecruitmentStatus } from '../../lib/hr/types';
+import { composeExperience, composePay, isNumericAmount } from '../../lib/hr/compose';
+import { EMPLOYMENT_TYPES, PAY_PERIODS, RECRUITMENT_STATUSES, WORK_MODES, type OpportunityStatus, type RecruitmentStatus } from '../../lib/hr/types';
 import { landingPath, readAccountRole, ROLE_MESSAGES } from '../../lib/auth/role';
 import { todayInIndia } from '../../lib/dates';
 import { getAccountSession } from '../../lib/workspace/session';
@@ -203,14 +204,28 @@ export interface OpportunityInput {
   category: string;
   mandatorySkills: string[] | string;
   preferredSkills: string[] | string;
+  /** Text of an older posting that has no minimum / maximum; used only while both are empty. */
   experience: string;
+  minExperienceYears: string;
+  maxExperienceYears: string;
   qualification: string;
   location: string;
   workMode: string;
   employmentType: string;
-  stipendOrCtc: string;
+  payAmount: string;
+  payPeriod: string;
+  openings: string;
+  durationMonths: string;
   applicationDeadline: string;
   status: OpportunityStatus;
+}
+
+/** Empty → null; anything outside the range → undefined (invalid). */
+function numberIn(value: unknown, min: number, max: number, whole: boolean): number | null | undefined {
+  const raw = text(value, 12);
+  if (!raw) return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= min && n <= max && (!whole || Number.isInteger(n)) ? n : undefined;
 }
 
 export async function saveOpportunity(input: OpportunityInput): Promise<HrActionResult<{ id: string }>> {
@@ -230,26 +245,49 @@ export async function saveOpportunity(input: OpportunityInput): Promise<HrAction
     if (deadline && deadline < todayInIndia()) return { ok: false, error: 'The application deadline is in the past.' };
   }
 
+  const minYears = numberIn(input?.minExperienceYears, 0, 50, false);
+  const maxYears = numberIn(input?.maxExperienceYears, 0, 50, false);
+  if (minYears === undefined || maxYears === undefined) return { ok: false, error: 'Experience must be between 0 and 50 years.' };
+  if (minYears !== null && maxYears !== null && maxYears < minYears) return { ok: false, error: 'Maximum experience cannot be less than minimum experience.' };
+  const openings = numberIn(input?.openings, 1, 10000, true);
+  if (openings === undefined) return { ok: false, error: 'Number of openings must be a whole number of at least 1.' };
+  const employmentType = (EMPLOYMENT_TYPES as readonly string[]).includes(input?.employmentType) ? input.employmentType : 'Full-Time';
+  const duration = employmentType === 'Internship' ? numberIn(input?.durationMonths, 1, 36, true) : null;
+  if (duration === undefined) return { ok: false, error: 'Internship duration must be between 1 and 36 months.' };
+  const payAmount = text(input?.payAmount, 80);
+  const payPeriod = payAmount && (PAY_PERIODS as readonly string[]).includes(input?.payPeriod) ? input.payPeriod : '';
+  if (isNumericAmount(payAmount) && !payPeriod) return { ok: false, error: 'Select the payment period for the stipend or salary.' };
+
   const row = {
     title,
     description,
     category: text(input?.category, 80) || 'Other Opportunities',
     mandatory_skills: mandatory,
     preferred_skills: skillList(input?.preferredSkills),
-    experience: text(input?.experience, 120),
+    experience: composeExperience(minYears, maxYears) || text(input?.experience, 120),
     qualification: text(input?.qualification, 300),
     location: text(input?.location, 160),
     work_mode: (WORK_MODES as readonly string[]).includes(input?.workMode) ? input.workMode : 'Not Specified',
-    employment_type: (EMPLOYMENT_TYPES as readonly string[]).includes(input?.employmentType) ? input.employmentType : 'Full-Time',
-    stipend_or_ctc: text(input?.stipendOrCtc, 120),
+    employment_type: employmentType,
+    stipend_or_ctc: composePay(payAmount, payPeriod),
     application_deadline: deadline || null,
     status,
+    pay_amount: payAmount,
+    pay_period: payPeriod,
+    min_experience_years: minYears,
+    max_experience_years: maxYears,
+    openings,
+    duration_months: duration,
   };
+  const NOT_SAVED = 'This opportunity could not be saved. It may belong to another company.';
+  // PostgREST: unknown column, i.e. the 20261228 migrations are not applied yet.
+  const failure = (error: { code?: string } | null, fallback: string) =>
+    error?.code === 'PGRST204' ? 'Posting is unavailable until the latest database update is applied. Nothing was saved.' : fallback;
 
   if (input?.id) {
     if (!OPPORTUNITY_ID.test(input.id)) return { ok: false, error: 'Unknown opportunity.' };
     const { data, error } = await state.supabase.from('company_opportunities').update(row).eq('id', input.id).select('id');
-    if (error || !data?.length) return { ok: false, error: 'This opportunity could not be saved. It may belong to another company.' };
+    if (error || !data?.length) return { ok: false, error: failure(error, NOT_SAVED) };
     return { ok: true, data: { id: input.id } };
   }
   const { data, error } = await state.supabase
@@ -257,7 +295,7 @@ export async function saveOpportunity(input: OpportunityInput): Promise<HrAction
     .insert({ ...row, company_id: state.status.company.id })
     .select('id')
     .single();
-  if (error || !data) return { ok: false, error: GENERIC };
+  if (error || !data) return { ok: false, error: failure(error, GENERIC) };
   return { ok: true, data: { id: data.id as string } };
 }
 
@@ -297,28 +335,58 @@ export async function deleteDraftOpportunity(input: { id: string }): Promise<HrA
 
 /* ------------------------------ Candidates -------------------------------- */
 
+interface ReviewResult {
+  status: RecruitmentStatus;
+  notes: string;
+  updatedAt: string;
+  interviewAt?: string | null;
+  interviewLink?: string;
+  interviewVenue?: string;
+}
+
+const REVIEW_ERRORS: Record<string, string> = {
+  HR_NOT_APPROVED: NOT_APPROVED,
+  APPLICATION_NOT_FOUND: 'Application not found.',
+  INTERVIEW_DETAILS_REQUIRED: 'Enter the interview date and time, and a meeting link or venue.',
+  INTERVIEW_LINK_INVALID: 'The meeting link must start with https:// or http://.',
+  INTERVIEW_IN_PAST: 'The interview date and time must be in the future.',
+};
+
 export async function setApplicationReview(input: {
   applicationId: string;
   status: RecruitmentStatus;
   notes: string;
-}): Promise<HrActionResult<{ status: RecruitmentStatus; notes: string; updatedAt: string }>> {
+  /** Interview Scheduled only: "YYYY-MM-DDTHH:mm" in India time. */
+  interviewAt?: string;
+  interviewLink?: string;
+  interviewVenue?: string;
+}): Promise<HrActionResult<ReviewResult>> {
   const session = await getAccountSession();
   if (!session) return { ok: false, error: 'Your session has expired. Please log in again.' };
   if (!UUID.test(input?.applicationId ?? '') || !(RECRUITMENT_STATUSES as readonly string[]).includes(input?.status)) {
     return { ok: false, error: 'Invalid recruitment status.' };
   }
+  const interview = input.status === 'Interview Scheduled';
+  const localTime = interview ? text(input.interviewAt, 16) : '';
+  const link = interview ? text(input.interviewLink, 500) : '';
+  const venue = interview ? text(input.interviewVenue, 300) : '';
+  if (interview) {
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(localTime) || Number.isNaN(Date.parse(`${localTime}:00+05:30`)) || (!link && !venue)) {
+      return { ok: false, error: REVIEW_ERRORS.INTERVIEW_DETAILS_REQUIRED };
+    }
+    if (link && !/^https?:\/\/\S+$/i.test(link)) return { ok: false, error: REVIEW_ERRORS.INTERVIEW_LINK_INVALID };
+  }
   const { data, error } = await session.supabase.rpc('hr_set_application_review', {
     p_application_id: input.applicationId,
     p_status: input.status,
     p_notes: text(input?.notes, 4000),
+    ...(interview ? { p_interview_at: `${localTime}:00+05:30`, p_interview_link: link, p_interview_venue: venue } : {}),
   });
   if (error) {
-    const code = hrErrorCode(error);
-    if (code === 'HR_NOT_APPROVED') return { ok: false, error: NOT_APPROVED };
-    if (code === 'APPLICATION_NOT_FOUND') return { ok: false, error: 'Application not found.' };
-    return { ok: false, error: GENERIC };
+    if (error.code === 'PGRST202') return { ok: false, error: 'Interview scheduling is unavailable until the latest database update is applied.' };
+    return { ok: false, error: REVIEW_ERRORS[hrErrorCode(error)] ?? GENERIC };
   }
-  return { ok: true, data: data as { status: RecruitmentStatus; notes: string; updatedAt: string }, message: 'Recruitment status saved.' };
+  return { ok: true, data: data as ReviewResult, message: 'Recruitment status saved.' };
 }
 
 /* -------------------------- Platform administrator ------------------------ */
