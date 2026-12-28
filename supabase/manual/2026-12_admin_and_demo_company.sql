@@ -1,13 +1,14 @@
 -- NOT A MIGRATION. NOT RUN AUTOMATICALLY. Needs the project owner's approval.
--- Run each block by itself in the Supabase SQL Editor after the 20261228 migrations.
+-- Run each block by itself in the Supabase SQL Editor. Block A comes BEFORE the
+-- 20261228 migrations, block B after them (docs/PRODUCTION_MIGRATION_RUNBOOK.md).
 -- These blocks change production rows, so read them and replace the placeholders first.
 
 -- ---------------------------------------------------------------------------
--- A. Dedicated administrator (required: after the migration a recruiter is no
---    longer accepted as an administrator, so approvals wait until this is done)
+-- A. Dedicated administrator (required first: the first migration stops while the
+--    only administrator is a recruiter)
 -- 1. Register a NEW account on the site with the normal student form, using an
 --    address that is not used by any recruiter, and confirm its email.
--- 2. Replace the placeholder and run. It then signs in at /hr/login/.
+-- 2. Replace the placeholder and run. Verify: sign in and open /hr/admin/.
 -- ---------------------------------------------------------------------------
 -- insert into public.platform_admins (user_id)
 -- select id from auth.users where email = 'REPLACE-WITH-ADMIN-EMAIL'

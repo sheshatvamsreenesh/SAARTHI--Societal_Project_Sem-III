@@ -77,7 +77,8 @@ Run both files **in order** in the Supabase Dashboard → SQL Editor (or with
 December 2026 fixes: run these in order, after the older migrations and **before**
 deploying the matching code. None deletes data and all can be run again safely. The
 third also replaces two policies on `applications` and fills its new columns for
-existing applications to company listings (see the header of that file).
+existing applications to company listings (see the header of that file). For a
+database that already holds data, follow `docs/PRODUCTION_MIGRATION_RUNBOOK.md`.
 
 | File | Why it is needed |
 | --- | --- |
