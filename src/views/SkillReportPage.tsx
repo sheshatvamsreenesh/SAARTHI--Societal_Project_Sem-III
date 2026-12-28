@@ -1,20 +1,20 @@
 'use client';
 
 import React from 'react';
-import {
-  AlertCircle,
-  ArrowRight,
-  BookOpen,
-  CheckCircle2,
-  ClipboardCheck,
-  FileText,
-  Info,
-  MinusCircle,
-} from 'lucide-react';
+import { ArrowRight, BookOpen, ClipboardCheck, Info } from 'lucide-react';
 import { Button } from '../components/ui/Buttons';
 import { ProgressBar } from '../components/ui/ProgressBar';
-import { StatusBadge } from '../components/ui/StatusBadge';
+import { StatusBadge, type StatusTone } from '../components/ui/StatusBadge';
+import { MIN_QUESTIONS_PER_SKILL } from '../lib/assessment/policy';
+import { RESUME_EVIDENCE_LABELS, SKILL_LEVELS } from '../lib/skills/labels';
 import { SkillVerificationEntry } from '../types/saarthi';
+
+const LEVEL_TONES: Record<SkillVerificationEntry['demonstrationLevel'], StatusTone> = {
+  Demonstrated: 'green',
+  'Needs Improvement': 'amber',
+  'Limited Evidence': 'blue',
+  'Not Assessed': 'neutral',
+};
 
 interface SkillReportPageProps {
   skillReport: SkillVerificationEntry[];
@@ -22,9 +22,9 @@ interface SkillReportPageProps {
   /** Optional panel below the header (account plan & report download). */
   headerPanel?: React.ReactNode;
   summaryLabel?: string;
-  /** Shown instead of sections 3 and 4 (the detailed analysis) when they are locked. */
+  /** Shown in place of the skills needing improvement or not assessed when the detailed analysis is locked. */
   detailedLocked?: React.ReactNode;
-  /** Optional section after the four verification sections (career plan). */
+  /** Optional section after the skill list (career plan). */
   extraSection?: React.ReactNode;
 }
 
@@ -46,6 +46,8 @@ export const SkillReportPage: React.FC<SkillReportPageProps> = ({
   const notAssessedSkills = skillReport.filter(
     (s) => s.demonstrationLevel === 'Not Assessed'
   );
+
+  const limitedSkills = skillReport.filter((s) => s.demonstrationLevel === 'Limited Evidence');
 
   const assessedTotal = demonstratedSkills.length + needsImprovementSkills.length;
   const verificationCoverage = Math.round(
@@ -89,7 +91,7 @@ export const SkillReportPage: React.FC<SkillReportPageProps> = ({
           </span>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
           <div className="p-4 rounded-xl bg-[#F1F9FF] border border-[#D8ECFF]">
             <p className="text-xs text-[#65717D]">Claimed in Resume</p>
             <p className="font-[family-name:var(--font-mono)] text-2xl font-bold text-[#0788F9] tabular-nums mt-1">
@@ -109,7 +111,13 @@ export const SkillReportPage: React.FC<SkillReportPageProps> = ({
             </p>
           </div>
           <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E6EDF4]">
-            <p className="text-xs text-[#65717D]">Not Yet Assessed</p>
+            <p className="text-xs text-[#65717D]">Limited Evidence</p>
+            <p className="font-[family-name:var(--font-mono)] text-2xl font-bold text-[#101820] tabular-nums mt-1">
+              {limitedSkills.length}
+            </p>
+          </div>
+          <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E6EDF4]">
+            <p className="text-xs text-[#65717D]">Not Assessed</p>
             <p className="font-[family-name:var(--font-mono)] text-2xl font-bold text-[#101820] tabular-nums mt-1">
               {notAssessedSkills.length}
             </p>
@@ -123,117 +131,73 @@ export const SkillReportPage: React.FC<SkillReportPageProps> = ({
         />
       </section>
 
-      {/* Four Explicit Verification Sections */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* 1. Skills Claimed in Resume */}
-        <section className="bg-white border border-[#E6EDF4] rounded-xl p-6 space-y-4">
-          <div className="flex items-center gap-2.5">
-            <FileText className="w-4 h-4 text-[#0788F9]" aria-hidden="true" />
-            <h2 className="text-base font-semibold text-[#101820]">
-              Skills Claimed in Resume
-            </h2>
-          </div>
+      {/* One structured entry per skill */}
+      <section className="bg-white border border-[#E6EDF4] rounded-xl p-6 space-y-5" data-testid="skill-list">
+        <div className="space-y-1">
+          <h2 className="text-base font-semibold text-[#101820]">Skill by Skill</h2>
           <p className="text-xs text-[#65717D]">
-            Extracted from your uploaded or sample resume document prior to assessment verification.
+            A skill needs at least {MIN_QUESTIONS_PER_SKILL} answered questions before it gets a level. Below that it shows Limited Evidence.
           </p>
-          <div className="flex flex-wrap gap-2">
-            {claimedSkills.map((item) => (
-              <span
-                key={item.skill}
-                className="px-3 py-1.5 rounded-lg bg-[#F1F9FF] border border-[#D8ECFF] text-xs font-medium text-[#101820]"
-              >
-                {item.skill}
-              </span>
-            ))}
-          </div>
-        </section>
-
-        {/* 2. Skills Demonstrated Through Assessments */}
-        <section className="bg-white border border-[#E6EDF4] rounded-xl p-6 space-y-4">
-          <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="w-4 h-4 text-[#16A34A]" aria-hidden="true" />
-            <h2 className="text-base font-semibold text-[#101820]">
-              Skills Demonstrated Through Assessments
-            </h2>
-          </div>
+        </div>
+        {skillReport.length === 0 && (
+          <p className="text-sm text-[#65717D]">No skills yet. Upload your resume or take an assessment to start your report.</p>
+        )}
+        {/* Free plan: gaps stay part of the locked detailed analysis, as before. */}
+        {SKILL_LEVELS.filter((level) => !detailedLocked || level === 'Demonstrated' || level === 'Limited Evidence').map((level) => {
+          const items = skillReport.filter((s) => s.demonstrationLevel === level);
+          if (!items.length) return null;
+          return (
+            <div key={level} className="space-y-3">
+              <h3 className="text-sm font-semibold text-[#101820]">
+                {level} <span className="font-normal text-[#65717D]">({items.length})</span>
+              </h3>
+              <ul className="border border-[#E6EDF4] rounded-lg divide-y divide-[#E6EDF4]">
+                {items.map((item) => (
+                  <li key={item.skill} className="p-4 space-y-3" data-skill={item.skill}>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-sm font-semibold text-[#101820]">{item.skill}</span>
+                      <StatusBadge label={item.demonstrationLevel} tone={LEVEL_TONES[item.demonstrationLevel]} />
+                    </div>
+                    <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                      <div className="col-span-2">
+                        <dt className="text-[#65717D]">Resume evidence</dt>
+                        <dd className="font-medium text-[#101820]">
+                          {RESUME_EVIDENCE_LABELS[item.resumeEvidence ?? (item.claimedInResume ? 'claimed' : 'none')]}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-[#65717D]">Questions attempted</dt>
+                        <dd className="font-medium text-[#101820] tabular-nums">{item.questionsAttempted ?? '—'}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-[#65717D]">Correct answers</dt>
+                        <dd className="font-medium text-[#101820] tabular-nums">{item.correctAnswers ?? '—'}</dd>
+                      </div>
+                    </dl>
+                    <p className="text-xs text-[#4B5865] leading-relaxed">
+                      <span className="font-semibold text-[#101820]">Recommendation:</span> {item.recommendation ?? item.notes}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
+        {detailedLocked && claimedSkills.length > 0 && (
           <div className="space-y-3">
-            {demonstratedSkills.map((item) => (
-              <div
-                key={item.skill}
-                className="p-3.5 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] space-y-1"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-[#101820]">{item.skill}</span>
-                  <StatusBadge label="Demonstrated" tone="green" />
-                </div>
-                <p className="text-xs text-[#166534]">{item.observedAccuracyLabel}</p>
-                <p className="text-xs text-[#65717D]">{item.notes}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {detailedLocked ? (
-          <div className="lg:col-span-2">{detailedLocked}</div>
-        ) : (
-          <>
-        {/* 3. Skills Requiring Improvement */}
-        <section className="bg-white border border-[#E6EDF4] rounded-xl p-6 space-y-4">
-          <div className="flex items-center gap-2.5">
-            <AlertCircle className="w-4 h-4 text-[#D97706]" aria-hidden="true" />
-            <h2 className="text-base font-semibold text-[#101820]">
-              Skills Requiring Improvement
-            </h2>
-          </div>
-          {needsImprovementSkills.length === 0 ? (
-            <p className="text-sm text-[#65717D]">
-              No evaluated skills are currently flagged for improvement.
-            </p>
-          ) : (
-            <div className="space-y-3">
-              {needsImprovementSkills.map((item) => (
-                <div
-                  key={item.skill}
-                  className="p-3.5 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] space-y-1"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-[#101820]">{item.skill}</span>
-                    <StatusBadge label="Needs Improvement" tone="amber" />
-                  </div>
-                  <p className="text-xs text-[#92400E]">{item.observedAccuracyLabel}</p>
-                  <p className="text-xs text-[#65717D]">{item.notes}</p>
-                </div>
+            <h3 className="text-sm font-semibold text-[#101820]">Skills Claimed in Resume</h3>
+            <div className="flex flex-wrap gap-2">
+              {claimedSkills.map((item) => (
+                <span key={item.skill} className="px-3 py-1.5 rounded-lg bg-[#F1F9FF] border border-[#D8ECFF] text-xs font-medium text-[#101820]">
+                  {item.skill}
+                </span>
               ))}
             </div>
-          )}
-        </section>
-
-        {/* 4. Skills Not Assessed */}
-        <section className="bg-white border border-[#E6EDF4] rounded-xl p-6 space-y-4">
-          <div className="flex items-center gap-2.5">
-            <MinusCircle className="w-4 h-4 text-[#65717D]" aria-hidden="true" />
-            <h2 className="text-base font-semibold text-[#101820]">
-              Skills Not Assessed
-            </h2>
           </div>
-          <div className="space-y-3">
-            {notAssessedSkills.map((item) => (
-              <div
-                key={item.skill}
-                className="p-3.5 rounded-lg bg-[#F8FAFC] border border-[#E6EDF4] flex items-center justify-between gap-3"
-              >
-                <div className="space-y-0.5 min-w-0">
-                  <p className="text-sm font-semibold text-[#101820]">{item.skill}</p>
-                  <p className="text-xs text-[#65717D] truncate">{item.notes}</p>
-                </div>
-                <StatusBadge label="Not Assessed" tone="neutral" />
-              </div>
-            ))}
-          </div>
-        </section>
-          </>
         )}
-      </div>
+      </section>
+
+      {detailedLocked}
 
       {extraSection}
 

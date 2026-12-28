@@ -14,7 +14,7 @@ import { MIN_QUESTIONS_PER_SKILL, assessmentTagsFor, skillPerformance, type Skil
 import { OVERALL_LABELS, isCurrentEligibility } from '../eligibility/engine';
 import { assessmentReadiness } from '../eligibility/threshold';
 import { skillEvidence } from '../skills/evidence';
-import { canonicalSkill, definitionFor } from '../skills/taxonomy';
+import { alternativeSkills, canonicalSkill, definitionFor } from '../skills/taxonomy';
 
 /** Pure helpers that turn a student's stored records into the existing view models. */
 
@@ -104,9 +104,18 @@ function recommendationFor(level: SkillLevel, skill: string, answered: number, c
   }
 }
 
+/** Catalogue resources for a skill, most specific first. */
+export function resourcesForSkill(skill: string, limit = 3): LearningResource[] {
+  const parts = (alternativeSkills(skill) ?? [skill]).flatMap((s) => [canonicalSkill(s), s, ...(definitionFor(s).allOf ?? []), ...assessmentTagsFor(s)]);
+  const names = new Set(parts.map((n) => n.toLowerCase()));
+  const hits = (r: LearningResource) => r.targetSkills.filter((t) => names.has(t.toLowerCase()) || names.has(canonicalSkill(t).toLowerCase())).length;
+  return SAMPLE_LEARNING_RESOURCES.filter((r) => hits(r) > 0)
+    .sort((a, b) => hits(b) / b.targetSkills.length - hits(a) / a.targetSkills.length)
+    .slice(0, limit);
+}
+
 export function resourceForSkill(skill: string): LearningResource | undefined {
-  const names = new Set([canonicalSkill(skill), skill, ...assessmentTagsFor(skill)].map((n) => n.toLowerCase()));
-  return SAMPLE_LEARNING_RESOURCES.find((r) => r.targetSkills.some((t) => names.has(t.toLowerCase()) || names.has(canonicalSkill(t).toLowerCase())));
+  return resourcesForSkill(skill, 1)[0];
 }
 
 /**

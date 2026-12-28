@@ -1,7 +1,8 @@
-import { SAMPLE_LEARNING_RESOURCES } from '../../data/demoData';
 import type { AccountWorkspaceSnapshot } from '../../types/saarthi';
 import { OVERALL_LABELS } from '../eligibility/engine';
-import { accountSkillReport } from '../workspace/derive';
+import { assessmentTagsFor } from '../assessment/policy';
+import { alternativeSkills, canonicalSkill } from '../skills/taxonomy';
+import { accountSkillReport, latestChecks, resourcesForSkill } from '../workspace/derive';
 
 /**
  * Career Preparation Plan (Premium). Built only from the student's own data:
@@ -49,16 +50,14 @@ export interface CareerPlan {
 
 const norm = (s: string) => s.trim().toLowerCase();
 
+/** Same matching as the skill report: aliases and combined skills ("HTML5" → "HTML & CSS"). */
 function resourcesFor(skill: string): PlanResource[] {
-  const key = norm(skill);
-  return SAMPLE_LEARNING_RESOURCES.filter((r) => r.targetSkills.some((t) => norm(t) === key))
-    .slice(0, 3)
-    .map((r) => ({ id: r.id, title: r.title, provider: r.provider, url: r.referenceUrl }));
+  return resourcesForSkill(skill).map((r) => ({ id: r.id, title: r.title, provider: r.provider, url: r.referenceUrl }));
 }
 
 function moduleFor(snapshot: AccountWorkspaceSnapshot, skill: string): { id: string; title: string } | null {
-  const key = norm(skill);
-  const m = snapshot.modules.find((mod) => mod.skills.some((s) => norm(s) === key));
+  const tags = (alternativeSkills(skill) ?? [skill]).flatMap(assessmentTagsFor).map(norm);
+  const m = snapshot.modules.find((mod) => mod.skills.some((s) => tags.includes(norm(s))));
   return m ? { id: m.id, title: m.title } : null;
 }
 
@@ -66,7 +65,7 @@ export function buildCareerPlan(snapshot: AccountWorkspaceSnapshot, now: Date = 
   const report = accountSkillReport(snapshot);
   const focus = new Map<string, FocusSkill>();
   const add = (skill: string, reason: string) => {
-    const key = norm(skill);
+    const key = norm(canonicalSkill(skill));
     const entry = focus.get(key) ?? { skill, reasons: [], resources: resourcesFor(skill), module: moduleFor(snapshot, skill) };
     if (!entry.reasons.includes(reason)) entry.reasons.push(reason);
     focus.set(key, entry);
@@ -79,12 +78,16 @@ export function buildCareerPlan(snapshot: AccountWorkspaceSnapshot, now: Date = 
     }
   }
 
+  // Results of the latest resume only (one per role), under the current matching rules.
+  const checks = latestChecks(snapshot);
+
   // 2. Mandatory skills missing from the resume in the student's eligibility checks.
   const missingCounts = new Map<string, { skill: string; roles: string[] }>();
-  for (const check of snapshot.eligibility) {
+  for (const check of checks) {
     for (const req of check.requirements) {
       if (req.kind !== 'mandatory' || req.status !== 'Missing') continue;
-      const key = norm(req.requirement);
+      if ((req.category ?? 'skill') !== 'skill') continue;
+      const key = norm(canonicalSkill(req.requirement));
       const item = missingCounts.get(key) ?? { skill: req.requirement, roles: [] };
       if (!item.roles.includes(check.opportunity.title)) item.roles.push(check.opportunity.title);
       missingCounts.set(key, item);
@@ -101,13 +104,13 @@ export function buildCareerPlan(snapshot: AccountWorkspaceSnapshot, now: Date = 
   // 3. Resume skills not yet verified, where an assessment covers them.
   const verifySkills: VerifySkill[] = [];
   for (const entry of report) {
-    if (!entry.claimedInResume || entry.demonstrationLevel !== 'Not Assessed') continue;
+    if (!entry.claimedInResume || (entry.demonstrationLevel !== 'Not Assessed' && entry.demonstrationLevel !== 'Limited Evidence')) continue;
     const module = moduleFor(snapshot, entry.skill);
     if (module) verifySkills.push({ skill: entry.skill, module });
   }
 
   // 4. Checked roles ordered by how many mandatory requirements are met.
-  const closestRoles: ClosestRole[] = snapshot.eligibility
+  const closestRoles: ClosestRole[] = checks
     .map((check) => {
       const mandatory = check.requirements.filter((r) => r.kind === 'mandatory');
       return {
@@ -117,7 +120,7 @@ export function buildCareerPlan(snapshot: AccountWorkspaceSnapshot, now: Date = 
         statusLabel: OVERALL_LABELS[check.overall] ?? check.overall,
         met: mandatory.filter((r) => r.status === 'Met').length,
         required: mandatory.length,
-        missing: mandatory.filter((r) => r.status !== 'Met').map((r) => r.requirement),
+        missing: mandatory.filter((r) => r.status === 'Missing').map((r) => r.requirement),
       };
     })
     .sort((a, b) => b.met / Math.max(1, b.required) - a.met / Math.max(1, a.required) || a.missing.length - b.missing.length)

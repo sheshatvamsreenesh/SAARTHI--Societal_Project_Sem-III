@@ -3,10 +3,10 @@
 import React, { useState } from 'react';
 import { AlertTriangle, BookOpen, CheckCircle2, HelpCircle, RefreshCw, XCircle } from 'lucide-react';
 import { Button } from '../ui/Buttons';
-import { SAMPLE_LEARNING_RESOURCES } from '../../data/demoData';
-import { canonicalSkill, definitionFor } from '../../lib/skills/taxonomy';
+import { PROFICIENCY_LABELS } from '../../lib/skills/labels';
+import { resourcesForSkill } from '../../lib/workspace/derive';
 import { EARLIER_CLARIFICATION_PREFIX } from '../../lib/eligibility/engine';
-import type { EligibilityOverall, LearningResource, RequirementCheck } from '../../types/saarthi';
+import type { EligibilityOverall, RequirementCheck } from '../../types/saarthi';
 
 /* ------------------------------------------------------------------------ */
 /* Requirement tile                                                          */
@@ -44,6 +44,11 @@ export const RequirementTile: React.FC<{
           {style.label}
         </span>
       </div>
+      {check.proficiency && (
+        <p className="text-[11px] text-[#4B5865]">
+          Evidence level: <span className="font-semibold text-[#101820]">{PROFICIENCY_LABELS[check.proficiency]}</span>
+        </p>
+      )}
       <p className="text-xs text-[#4B5865] leading-relaxed">{check.reason}</p>
       {items.length > 0 && (
         <ul className="space-y-1">
@@ -157,14 +162,6 @@ function countLine(label: string, list: RequirementCheck[], preferred = false): 
   return `${label}: ${list.length} (${parts.join(', ')})`;
 }
 
-/** Learning resources in SAARTHI that target a skill (no external or invented courses). */
-export function resourcesForSkill(skill: string, resources: LearningResource[] = SAMPLE_LEARNING_RESOURCES): LearningResource[] {
-  const def = definitionFor(skill);
-  const wanted = new Set([def.name, ...(def.allOf ?? [])].map((s) => canonicalSkill(s).toLowerCase()));
-  if (def.name === 'HTML & CSS') wanted.add('html & css');
-  return resources.filter((r) => r.targetSkills.some((t) => wanted.has(canonicalSkill(t).toLowerCase()) || wanted.has(t.toLowerCase()))).slice(0, 3);
-}
-
 export const EligibilityReport: React.FC<{
   requirements: RequirementCheck[];
   overall: EligibilityOverall;
@@ -238,7 +235,7 @@ export const EligibilityReport: React.FC<{
 
       {(missingMandatory.length > 0 || missingPreferred.length > 0) && (
         <div className="space-y-2">
-          <h3 className="text-sm font-semibold text-[#101820]">Missing skills</h3>
+          <h3 className="text-sm font-semibold text-[#101820]">Missing requirements</h3>
           <div className="flex flex-wrap gap-2">
             {missingMandatory.map((r) => (
               <span key={r.id} className="px-2.5 py-1 text-xs font-semibold bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA] rounded">

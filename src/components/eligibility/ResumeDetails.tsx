@@ -42,6 +42,7 @@ export const ResumeDetails: React.FC<{ parsed: ParsedResume; meta?: string }> = 
   const experience = parsed.experienceEntries ?? [];
   const projects = parsed.projectEntries ?? [];
   const certifications = parsed.certifications ?? [];
+  const learning = parsed.learningSkills ?? [];
   const skillsOutsideSection = byCategory
     ? parsed.skills.filter((s) => !Object.values(byCategory).some((list) => list.some((item) => item === s.skill || item.startsWith(`${s.skill} (`))))
     : [];
@@ -121,6 +122,20 @@ export const ResumeDetails: React.FC<{ parsed: ParsedResume; meta?: string }> = 
           </div>
         )}
       </div>
+
+      {learning.length > 0 && (
+        <div className="space-y-1.5" data-testid="learning-skills">
+          <Heading>Learning / in progress</Heading>
+          <div className="flex flex-wrap gap-1.5">
+            {learning.map((s) => (
+              <span key={s.skill} title={`Found in: ${s.evidence}`} className="px-2 py-0.5 text-xs font-medium bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A] rounded">
+                {s.skill}
+              </span>
+            ))}
+          </div>
+          <p className="text-[11px] text-[#65717D]">Your resume says you are still learning these, so they do not count as proven skills.</p>
+        </div>
+      )}
 
       {experience.length > 0 && (
         <div className="space-y-2">

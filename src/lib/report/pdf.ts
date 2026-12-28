@@ -2,8 +2,10 @@ import 'server-only';
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import type { AccountWorkspaceSnapshot } from '../../types/saarthi';
 import { OVERALL_LABELS } from '../eligibility/engine';
-import { accountSkillReport, formatDateTime } from '../workspace/derive';
-import { SAMPLE_LEARNING_RESOURCES } from '../../data/demoData';
+import { accountSkillReport, formatDateTime, isEligibilityOutdated, latestChecks } from '../workspace/derive';
+import { MIN_QUESTIONS_PER_SKILL } from '../assessment/policy';
+import { isDemoListing } from '../opportunities/catalog';
+import { RESUME_EVIDENCE_LABELS, SKILL_LEVELS } from '../skills/labels';
 
 const BLUE = rgb(0.027, 0.533, 0.976);
 const INK = rgb(0.063, 0.094, 0.125);
@@ -61,6 +63,10 @@ class Writer {
     }
     this.y -= opts.gap ?? 2;
   }
+  /** Starts a new page when a block of this height would be split. */
+  keepTogether(height: number) {
+    this.ensure(height);
+  }
   heading(text: string) {
     this.ensure(40);
     this.y -= 8;
@@ -93,13 +99,14 @@ export async function buildProgressReport(snapshot: AccountWorkspaceSnapshot): P
 
   // Eligibility
   w.heading('Eligibility checks');
-  if (!snapshot.eligibility.length) w.text('No eligibility checks yet.', { color: MUTED });
-  for (const e of snapshot.eligibility.slice(0, 12)) {
+  const checks = latestChecks(snapshot);
+  if (!checks.length) w.text('No eligibility checks yet.', { color: MUTED });
+  for (const e of checks.slice(0, 12)) {
     w.text(`${e.opportunity?.title ?? 'Opportunity'} - ${e.opportunity?.company ?? ''}`, { bold: true, gap: 0 });
     w.text(
       `${OVERALL_LABELS[e.overall]}  |  ${e.metCount} found, ${e.missingCount} missing, ${e.unclearCount} unclear  |  ${formatDateTime(e.updatedAt)}${
-        e.opportunity?.source === 'jooble' ? '  |  Live listing via Jooble' : '  |  Sample listing'
-      }`,
+        e.opportunity?.source === 'jooble' ? '  |  Live listing via Jooble' : isDemoListing(e.opportunity) ? '  |  Demo listing' : '  |  Posted on SAARTHI'
+      }${isEligibilityOutdated(e, snapshot.resumes[0]?.id) ? '  |  Outdated: made with an earlier resume or older rules' : ''}`,
       { size: 9, color: MUTED, gap: 1 }
     );
     for (const r of e.requirements.filter((r) => r.kind !== 'criterion' || r.blocking).slice(0, 10)) {
@@ -115,27 +122,29 @@ export async function buildProgressReport(snapshot: AccountWorkspaceSnapshot): P
   if (!submitted.length) w.text('No assessments submitted yet.', { color: MUTED });
   for (const a of submitted.slice(0, 20)) {
     w.text(
-      `${formatDateTime(a.submittedAt)}  |  ${a.moduleTitle}  |  ${a.score}/${a.total} (${Math.round(a.percentage ?? 0)}%)${a.autoSubmitted ? '  |  auto-submitted at time limit' : ''}`,
+      `${formatDateTime(a.submittedAt)}  |  ${a.moduleTitle}  |  ${a.score}/${a.total} (${Math.round(a.percentage ?? 0)}%)${a.autoSubmitted ? '  |  auto-submitted (time limit or interruptions)' : ''}`,
       { size: 9, gap: 1 }
     );
   }
 
-  // Skills
+  // Skills: the same list, order and statuses as the Skill Verification Report page.
   const skills = accountSkillReport(snapshot);
-  const demonstrated = skills.filter((s) => s.demonstrationLevel === 'Demonstrated');
-  const improve = skills.filter((s) => s.demonstrationLevel === 'Needs Improvement');
-  w.heading('Demonstrated skills');
-  w.text(demonstrated.length ? demonstrated.map((s) => `${s.skill} (${s.observedAccuracyLabel})`).join('; ') : 'None yet.', { size: 9.5 });
-  w.heading('Improvement areas');
-  if (!improve.length) w.text('None identified from submitted assessments.', { size: 9.5 });
-  for (const s of improve) {
-    const resources = SAMPLE_LEARNING_RESOURCES.filter((r) => r.targetSkills.some((t) => t.toLowerCase() === s.skill.toLowerCase())).slice(0, 2);
-    w.text(`${s.skill}: ${s.observedAccuracyLabel}. ${resources.length ? `Suggested: ${resources.map((r) => `${r.title} (${r.referenceUrl})`).join('; ')}` : 'Suggested: NPTEL (nptel.ac.in) or SWAYAM (swayam.gov.in) courses.'}`, { size: 9 });
-  }
-  const notAssessed = skills.filter((s) => s.demonstrationLevel === 'Not Assessed');
-  if (notAssessed.length) {
-    w.heading('Listed in resume, not yet assessed');
-    w.text(notAssessed.map((s) => s.skill).join(', '), { size: 9.5 });
+  w.heading('Skill report');
+  w.text(
+    SKILL_LEVELS.map((level) => `${level}: ${skills.filter((s) => s.demonstrationLevel === level).length}`).join('  |  '),
+    { size: 9.5, bold: true }
+  );
+  w.text(`A skill needs at least ${MIN_QUESTIONS_PER_SKILL} answered questions before it gets a level; below that it shows Limited Evidence.`, { size: 8.5, color: MUTED });
+  if (!skills.length) w.text('No skills yet. Upload a resume or take an assessment.', { color: MUTED });
+  for (const level of SKILL_LEVELS) {
+    for (const s of skills.filter((entry) => entry.demonstrationLevel === level)) {
+      w.keepTogether(64);
+      w.text(s.skill, { size: 10.5, bold: true, gap: 0 });
+      w.text(`Status: ${s.demonstrationLevel}`, { size: 9, indent: 12, gap: 0 });
+      w.text(`Resume evidence: ${RESUME_EVIDENCE_LABELS[s.resumeEvidence ?? 'none']}`, { size: 9, indent: 12, gap: 0 });
+      w.text(`Questions attempted: ${s.questionsAttempted ?? 0}  |  Correct answers: ${s.correctAnswers ?? 0}`, { size: 9, indent: 12, gap: 0 });
+      w.text(`Recommendation: ${s.recommendation ?? s.notes}`, { size: 9, indent: 12, gap: 5 });
+    }
   }
 
   w.rule();
