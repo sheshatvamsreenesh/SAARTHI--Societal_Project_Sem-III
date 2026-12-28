@@ -6,12 +6,15 @@
  * time. Uses the publishable key format (`sb_publishable_...`), not the
  * legacy anon key.
  */
+import { DEMO_SUPABASE } from './data-source';
+
 export interface SupabasePublicConfig {
   url: string;
   publishableKey: string;
 }
 
 export function readSupabasePublicConfig(): SupabasePublicConfig | null {
+  if (process.env.SAARTHI_DATA_SOURCE === 'demo') return DEMO_SUPABASE;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
   if (!url || !publishableKey) return null;
