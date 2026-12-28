@@ -14,6 +14,9 @@
 -- * One UPDATE fills the new columns (submitted_at, submission) of existing
 --   applications to company listings, so no recruiter loses a candidate; they are
 --   marked "legacy": true, and updated_at moves to the time of the migration.
+--   Three accounts chosen by the project owner are left out (section 3): their
+--   applications keep every value and stay unsubmitted, so recruiters see them
+--   only after the student presses Submit Application.
 -- * On public.applications only, the policies "update own" and "delete own" are
 --   replaced (a submitted application can no longer be edited or deleted by the
 --   student) and table-wide INSERT/UPDATE becomes a list of columns.
@@ -217,6 +220,10 @@ update public.applications a
                                    where at.user_id = a.user_id and at.status = 'submitted'
                                      and (at.opportunity_id = a.opportunity_id or at.module_id = a.assessment_module_id)), '[]'::jsonb))
  where a.submitted_at is null and a.opportunity_id like 'co-%'
+   -- Accounts whose existing records must not be changed (owner's decision).
+   and a.user_id not in (
+     'c7c3bea0-c6a5-4af2-9dc4-098a33706bfd', '8e2d788a-0b59-4abe-8097-f32fa1c9ec95', '43752d07-c84a-4070-b68a-dc25190abdae'
+   )
    -- Only rows that existed before explicit submission: once the marker comment is set, never again.
    and coalesce(obj_description('public.submit_application(text,jsonb,text,jsonb)'::regprocedure, 'pg_proc'), '') <> 'legacy-applications-imported';
 comment on function public.submit_application(text, jsonb, text, jsonb) is 'legacy-applications-imported';

@@ -16,6 +16,24 @@
 -- Safe to run more than once.
 
 -- ---------------------------------------------------------------------------
+-- 0. Stop before changing anything if this would leave no working administrator:
+--    a recruiter is an administrator today and no separate one is ready yet.
+--    See docs/PRODUCTION_MIGRATION_RUNBOOK.md, step 2.
+-- ---------------------------------------------------------------------------
+do $$ begin
+  if exists (
+    select 1 from public.platform_admins a join public.company_recruiters r on r.user_id = a.user_id
+  ) and not exists (
+    select 1 from public.platform_admins a join auth.users u on u.id = a.user_id
+     where u.email_confirmed_at is not null
+       and coalesce(u.raw_user_meta_data ->> 'account_type', '') <> 'hr'
+       and not exists (select 1 from public.company_recruiters r where r.user_id = a.user_id)
+  ) then
+    raise exception 'SEPARATE_ADMIN_REQUIRED: add and verify an administrator who is not a recruiter before running this migration';
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------------
 -- 1. Platform administrators must not be recruiters
 -- ---------------------------------------------------------------------------
 create or replace function public.is_platform_admin()
