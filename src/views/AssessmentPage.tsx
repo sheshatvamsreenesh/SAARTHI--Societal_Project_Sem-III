@@ -674,7 +674,11 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
                   <span className="font-[family-name:var(--font-mono)] text-xs font-semibold text-[#0788F9] mt-0.5 tabular-nums">
                     0{i + 1}.
                   </span>
-                  <span>{rule}</span>
+                  <span>
+                    {forRole
+                      ? rule.replace(/^\d+ questions are drawn at random from the .*? question bank/, `Up to ${questionCount} questions are chosen from the skills this role asks for`)
+                      : rule}
+                  </span>
                 </li>
               ))}
             </ul>

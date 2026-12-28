@@ -203,3 +203,11 @@ test('time taken is readable and very short attempts are noted', () => {
   assert.equal(isUnusuallyShort(40, 5), true);
   assert.equal(isUnusuallyShort(300, 5), false);
 });
+
+test('the name is kept when the next line starts with a lower-case email, and B.Tech is not a website', () => {
+  const parsed = parseResumeText('Asha Verma\nasha@mail.example | +91 9000000000 | Pune\nEDUCATION\nB.Tech in Information Technology\nSKILLS\nPython');
+  assert.equal(parsed.candidateName, 'Asha Verma');
+  assert.equal(parsed.email, 'asha@mail.example');
+  assert.equal(parsed.portfolioUrl, '');
+  assert.equal(parseResumeText('Asha Verma\nasha@mail.example\nhttps://asha.tech\nSKILLS\nPython').portfolioUrl, 'https://asha.tech');
+});
