@@ -15,7 +15,11 @@ eligibility engine, resume parsing and SaarthiAI are unchanged.
    insert into public.platform_admins (user_id)
    select id from auth.users where email = 'admin@your-domain.example';
    ```
-   The administrator signs in at `/hr/login/` and opens `/hr/admin/`.
+   Use a **dedicated account** that is not a recruiter: since
+   `20261228100000_saarthi_access_control.sql` a recruiter is never accepted as
+   an administrator, even with a row in `platform_admins`. The full steps are in
+   `supabase/manual/2026-12_admin_and_demo_company.sql`.
+   The administrator signs in at `/hr/login/` and lands on `/hr/admin/`.
 3. Keep **Confirm email** enabled in Supabase Auth. The database refuses to
    create a company for an unverified email in any case.
 

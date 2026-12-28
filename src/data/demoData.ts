@@ -1028,16 +1028,16 @@ export const SAMPLE_LEARNING_RESOURCES: LearningResource[] = [
   },
   {
     id: 'res-swayam-dbms',
-    title: 'SWAYAM: Database Management Systems & SQL',
+    title: 'NPTEL: Data Base Management System (IIT Kharagpur)',
     category: 'Software Development',
-    provider: 'SWAYAM (Govt. of India) · Free',
+    provider: 'NPTEL (IITs & IISc) · Free',
     format: 'Interactive Module',
     duration: '8–12 weeks · Free to audit',
     targetSkills: ['SQL', 'Database Design'],
     description:
-      'Free SWAYAM courses on relational databases, SQL queries and normalisation from Indian universities and IITs.',
+      'Free NPTEL course on relational databases, SQL queries and database design.',
     status: 'Not Started',
-    referenceUrl: 'https://swayam.gov.in/explorer?searchText=database',
+    referenceUrl: 'https://nptel.ac.in/courses/106105175',
   },
   {
     id: 'res-nptel-ml',
@@ -1054,7 +1054,7 @@ export const SAMPLE_LEARNING_RESOURCES: LearningResource[] = [
   },
   {
     id: 'res-swayam-design',
-    title: 'SWAYAM: Design Thinking & User Experience',
+    title: 'SWAYAM course search: Design Thinking & User Experience',
     category: 'UI/UX Design',
     provider: 'SWAYAM (Govt. of India) · Free',
     format: 'Interactive Module',
@@ -1067,7 +1067,7 @@ export const SAMPLE_LEARNING_RESOURCES: LearningResource[] = [
   },
   {
     id: 'res-swayam-business',
-    title: 'SWAYAM: Business Analytics, Marketing & Financial Accounting',
+    title: 'SWAYAM course search: Business Analytics, Marketing & Financial Accounting',
     category: 'Business and Management',
     provider: 'SWAYAM (Govt. of India) · Free',
     format: 'Interactive Module',

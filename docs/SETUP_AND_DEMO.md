@@ -74,6 +74,19 @@ Run both files **in order** in the Supabase Dashboard → SQL Editor (or with
 1. `supabase/migrations/20261214120000_saarthi_core_schema.sql`
 2. `supabase/migrations/20261214120100_saarthi_assessment_bank.sql`
 
+December 2026 fixes: run these in order, after the older migrations and **before**
+deploying the matching code. All are additive and can be run again safely.
+
+| File | Why it is needed |
+| --- | --- |
+| `20261228100000_saarthi_access_control.sql` | Recruiters can never act as administrators or approve themselves; demo companies are marked |
+| `20261228110000_saarthi_assessment_integrity.sql` | Role-specific questions, the 80% rule and fullscreen interruptions are enforced on the server |
+| `20261228120000_saarthi_explicit_applications.sql` | Applications exist only after Submit and keep the submitted resume and result; expired roles are closed; interview details |
+| `20261228130000_saarthi_question_bank.sql` | At least 3 questions per skill, plus sales and HR modules |
+
+Then follow `supabase/manual/2026-12_admin_and_demo_company.sql` (dedicated
+administrator, demo company). Nothing in it runs automatically.
+
 They create:
 
 | Object | Purpose | Access for students |

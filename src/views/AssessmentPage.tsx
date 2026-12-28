@@ -363,7 +363,9 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
   const reportInterruption = useCallback(
     async (type: ProctorEvent) => {
       const now = Date.now();
-      if (submittingRef.current || now - enteredAtRef.current < FULLSCREEN_GRACE_MS) return;
+      if (submittingRef.current) return;
+      // Entering fullscreen can itself raise a focus event; really leaving fullscreen always counts.
+      if (type !== 'fullscreen_exit' && now - enteredAtRef.current < FULLSCREEN_GRACE_MS) return;
       // Leaving fullscreen by switching window raises several browser events: they are one interruption.
       if (now - lastEventRef.current < 3000) return;
       lastEventRef.current = now;
@@ -399,6 +401,8 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
     if (stage !== 'active') return;
     const onFullscreenChange = () => {
       if (isFullscreen()) {
+        // Back in fullscreen: leaving again is a new interruption, however soon it happens.
+        lastEventRef.current = 0;
         setOutside(false);
       } else if (!submittingRef.current) {
         setOutside(true);
@@ -418,7 +422,7 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
     window.addEventListener('blur', onBlur);
     window.addEventListener('beforeunload', onBeforeUnload);
     // Fullscreen may have been closed while the questions were loading.
-    if (!isFullscreen()) onFullscreenChange();
+    if (!isFullscreen()) setOutside(true);
     return () => {
       FULLSCREEN_EVENTS.forEach((name) => document.removeEventListener(name, onFullscreenChange));
       document.removeEventListener('visibilitychange', onVisibility);

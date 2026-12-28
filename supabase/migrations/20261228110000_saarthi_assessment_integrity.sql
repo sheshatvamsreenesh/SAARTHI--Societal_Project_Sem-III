@@ -299,7 +299,7 @@ begin
   end if;
 
   v_last := (v_attempt.proctor_events -> -1 ->> 'at')::timestamptz;
-  v_count := v_attempt.violation_count + case when v_last is null or v_last < now() - interval '3 seconds' then 1 else 0 end;
+  v_count := v_attempt.violation_count + case when v_last is null or v_last < now() - interval '1 second' then 1 else 0 end;
   update public.assessment_attempts
      set violation_count = v_count,
          proctor_events = case when jsonb_array_length(proctor_events) >= 50 then proctor_events

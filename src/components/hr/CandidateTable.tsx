@@ -55,7 +55,7 @@ export const CandidateTable: React.FC<{
         <label className="md:col-span-4 relative flex items-center">
           <span className="sr-only">Search candidates</span>
           <Search className="w-4 h-4 text-[#65717D] absolute left-3 pointer-events-none" aria-hidden="true" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name, email or role" className={`${selectClass} w-full pl-9`} />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name, email, college or role" className={`${selectClass} w-full pl-9`} />
         </label>
         <select aria-label="Filter by opportunity" className={`${selectClass} md:col-span-3`} value={opportunity} onChange={(e) => setOpportunity(e.target.value)}>
           <option value="all">All opportunities</option>
@@ -92,8 +92,9 @@ export const CandidateTable: React.FC<{
               <tr key={r.applicationId} className="hover:bg-[#F8FBFF]">
                 <td className="px-4 py-3">
                   <Link href={`/hr/candidates/${r.applicationId}/`} className="font-semibold text-[#101820] hover:text-[#0788F9]">{r.candidateName}</Link>
-                  {(r.candidateEmail || r.institution) && (
-                    <span className="block text-xs text-[#65717D] break-all">{r.candidateEmail || r.institution}</span>
+                  {r.candidateEmail && <span className="block text-xs text-[#65717D] break-all">{r.candidateEmail}</span>}
+                  {r.institution && (
+                    <span className="block text-xs text-[#65717D]">{r.institution}</span>
                   )}
                 </td>
                 <td className="px-4 py-3 text-[#65717D]">{r.opportunityTitle}</td>

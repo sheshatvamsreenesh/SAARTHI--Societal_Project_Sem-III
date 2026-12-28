@@ -202,3 +202,12 @@ describe('learning resources', () => {
     assert.ok(resourcesForSkill('React').some((r) => r.id === 'res-react-learn'));
   });
 });
+
+describe('skill detection in project names', () => {
+  it('a project about sales data is not a sales skill', () => {
+    const names = (line: string) => parseResumeText(`Test Student\nPROJECTS\n${line}\n- Built with Python`).skills.map((s) => s.skill);
+    assert.ok(!names('Sales Explorer').includes('Sales'));
+    assert.ok(!names('Sales Prediction using Python').includes('Sales'));
+    assert.ok(names('Led B2B sales for the college fest').includes('Sales'));
+  });
+});

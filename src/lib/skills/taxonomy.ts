@@ -190,7 +190,7 @@ export const SKILL_TAXONOMY: SkillDefinition[] = [
   { name: 'Business Writing', category: 'business', aliases: [w('business\\s+writing'), w('report\\s+writing'), w('email\\s+writing')] },
 
   /* -------------------------------- Sales & HR --------------------------- */
-  { name: 'Sales', category: 'business', aliases: [w('(?:b2b|b2c|inside|field|direct|consultative|retail)\\s+sales'), w('sales(?!\\s*(?:force|data|report|reports|analysis|dashboard|forecast|forecasting|figures|records|trends|dataset))')] },
+  { name: 'Sales', category: 'business', aliases: [w('(?:b2b|b2c|inside|field|direct|consultative|retail)\\s+sales'), w('sales(?!\\s*(?:force|data|report|reports|analysis|dashboard|forecast|forecasting|figures|records|trends|datasets?|explorer|app|application|tracker|predict(?:ion|or)|insights?|analytics|analy[sz]er|database|management\\s+system))')] },
   { name: 'Negotiation', category: 'soft', aliases: [w('negotiat(?:ion|ions|ing|ed)(?:\\s+skills)?')] },
   { name: 'Lead Generation', category: 'business', aliases: [w('lead\\s+gen(?:eration)?'), w('generat(?:ed|ing)\\s+(?:sales\\s+|new\\s+)?leads'), w('prospecting')] },
   { name: 'CRM', category: 'business', aliases: [w('crm'), w('customer\\s+relationship\\s+management'), w('salesforce'), w('hubspot'), w('zoho\\s+crm')] },
