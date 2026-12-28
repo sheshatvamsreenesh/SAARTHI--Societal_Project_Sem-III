@@ -75,7 +75,9 @@ Run both files **in order** in the Supabase Dashboard → SQL Editor (or with
 2. `supabase/migrations/20261214120100_saarthi_assessment_bank.sql`
 
 December 2026 fixes: run these in order, after the older migrations and **before**
-deploying the matching code. All are additive and can be run again safely.
+deploying the matching code. None deletes data and all can be run again safely. The
+third also replaces two policies on `applications` and fills its new columns for
+existing applications to company listings (see the header of that file).
 
 | File | Why it is needed |
 | --- | --- |

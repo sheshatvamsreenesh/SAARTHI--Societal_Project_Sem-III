@@ -10,9 +10,13 @@
 -- * "Interview Scheduled" had no date, time or place, and students could not see
 --   their recruitment status.
 --
--- Data: additive. One UPDATE fills the new columns (submitted_at, submission) of
--- existing applications to company listings, so no recruiter loses a candidate;
--- they are marked "legacy": true. No other column or row is changed or deleted.
+-- What changes for existing data and access (not purely additive, nothing is deleted):
+-- * One UPDATE fills the new columns (submitted_at, submission) of existing
+--   applications to company listings, so no recruiter loses a candidate; they are
+--   marked "legacy": true, and updated_at moves to the time of the migration.
+-- * On public.applications only, the policies "update own" and "delete own" are
+--   replaced (a submitted application can no longer be edited or deleted by the
+--   student) and table-wide INSERT/UPDATE becomes a list of columns.
 -- Safe to run more than once.
 
 -- ---------------------------------------------------------------------------

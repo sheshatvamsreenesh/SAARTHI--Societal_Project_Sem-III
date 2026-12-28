@@ -1,5 +1,4 @@
 import type { ParsedResume, ResumeSkillEvidence, SkillProficiency } from '../../types/saarthi';
-import { resumeSections } from '../resume/parse';
 import { alternativeSkills, definitionFor, isKnownSkill, lineMentions } from './taxonomy';
 
 /**
@@ -35,19 +34,6 @@ export function matchingEvidence(skill: string, evidence: ResumeSkillEvidence[])
 export function countsAsEvidence(e: ResumeSkillEvidence, parsed: ParsedLike): boolean {
   if (e.proficiency === 'learning') return false;
   return CLAIM_SOURCES.has(e.source) || ((parsed?.sectionsFound ?? []).length === 0 && e.source === 'other');
-}
-
-/** Literal wording for skills outside the taxonomy (needs the resume text). */
-export function literalEvidence(skill: string, resumeText: string): ResumeSkillEvidence[] {
-  const def = definitionFor(skill);
-  const out: ResumeSkillEvidence[] = [];
-  for (const section of resumeSections(resumeText)) {
-    for (const line of section.lines) {
-      const matched = lineMentions(def, line);
-      if (matched) out.push({ skill: def.name, category: 'other', source: section.source, sourceLabel: section.label, evidence: line.slice(0, 200), matchedText: matched, proficiency: section.source === 'skills' ? 'claimed' : 'demonstrated' });
-    }
-  }
-  return out;
 }
 
 export function strongest(rows: ResumeSkillEvidence[]): SkillProficiency | null {

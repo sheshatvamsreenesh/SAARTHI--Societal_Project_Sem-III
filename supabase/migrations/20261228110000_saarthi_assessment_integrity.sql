@@ -267,8 +267,8 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- Fullscreen monitoring. Each event is stored on the attempt. Events within 3
--- seconds of the previous one are the same interruption and count once. At the
+-- Fullscreen monitoring. Each event is stored on the attempt. Events within 1
+-- second of the previous one are the same interruption and count once. At the
 -- limit the attempt is closed: the existing 60-second grace of
 -- submit_assessment() accepts the answers given so far, and nothing later.
 -- ---------------------------------------------------------------------------

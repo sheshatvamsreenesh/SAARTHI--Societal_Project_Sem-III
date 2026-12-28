@@ -132,6 +132,24 @@ describe('student and recruiter views agree', () => {
       assert.equal(check.status === 'Met', e.proficiency === 'claimed' || e.proficiency === 'demonstrated', e.skill);
     }
   });
+  it('custom skills outside the skill list agree too, wherever the resume shows them', () => {
+    const text = `Test Student\nstudent@example.edu\nSKILLS\nPython, Verilog\nPROJECTS\nTraffic Controller\n- Built a traffic light controller in Verilog on an FPGA board\n- Modelled the circuit in Simulink\nCERTIFICATIONS\nCertificate in Labview programming\nEDUCATION\nB.Tech, ABC College, 2023 - 2027\n`;
+    const custom = ['Verilog', 'Simulink', 'Labview', 'Quartus'];
+    const stored = parseResumeText(text);
+    const result = analyseEligibility({ ...opp, mandatorySkills: custom }, text, stored).requirements;
+    const by = Object.fromEntries(classifySkillEvidence(custom, stored, [], result).map((e) => [e.skill, e]));
+    for (const skill of custom) {
+      const check = result.find((c) => c.requirement === skill)!;
+      assert.equal(check.status === 'Met', by[skill].proficiency !== null, skill);
+    }
+    assert.ok(by.Verilog.claimed);
+    assert.match(by.Verilog.supported[0].evidence, /traffic light controller/);
+    assert.equal(by.Verilog.proficiency, 'demonstrated');
+    assert.equal(by.Simulink.claimed, null);
+    assert.match(by.Simulink.supported[0].evidence, /Simulink/);
+    assert.equal(by.Labview.certifications.length, 1);
+    assert.equal(by.Quartus.proficiency, null);
+  });
   it('project evidence names the project text; learning is not proof', () => {
     const by = Object.fromEntries(evidence.map((e) => [e.skill, e]));
     assert.match(by.NLP.supported[0].evidence, /NLP pipeline/);

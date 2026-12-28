@@ -59,14 +59,14 @@ function evidenceItems(hits: ResumeSkillEvidence[]): RequirementEvidence[] {
 function skillHits(skill: string, ctx: CheckContext): ResumeSkillEvidence[] {
   const def = definitionFor(skill);
   const direct = matchingEvidence(skill, ctx.pool);
-  if (direct.length || isKnownSkill(skill)) return direct;
+  if (isKnownSkill(skill)) return direct;
   // Skills outside the taxonomy: literal, boundary-safe wording in the claim sections.
-  const out: ResumeSkillEvidence[] = [];
+  const out: ResumeSkillEvidence[] = [...direct];
   for (const section of ctx.sections) {
     if (!CLAIM_SOURCES.has(section.source) && !(ctx.noSections && section.source === 'other')) continue;
     for (const line of section.lines) {
       const matched = lineMentions(def, line);
-      if (matched && !isLearningText(line)) out.push({ skill: def.name, category: 'other', source: section.source, sourceLabel: section.label, evidence: line.slice(0, 200), matchedText: matched });
+      if (matched && !isLearningText(line) && !direct.some((d) => d.source === section.source)) out.push({ skill: def.name, category: 'other', source: section.source, sourceLabel: section.label, evidence: line.slice(0, 200), matchedText: matched });
     }
   }
   return out;

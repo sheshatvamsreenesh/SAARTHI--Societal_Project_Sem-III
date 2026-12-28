@@ -1,7 +1,7 @@
-import type { AssessmentSkillResult, ParsedResume, ResumeSkillEvidence, SkillProficiency } from '../../types/saarthi';
+import type { AssessmentSkillResult, ParsedResume, RequirementCheck, ResumeSkillEvidence, SkillProficiency } from '../../types/saarthi';
 import { assessmentTagsFor, skillLevel, skillPerformance, type SkillLevel } from '../assessment/policy';
 import { skillEvidence } from '../skills/evidence';
-import { alternativeSkills } from '../skills/taxonomy';
+import { alternativeSkills, isKnownSkill } from '../skills/taxonomy';
 
 export type SkillEvidenceLevel = {
   /** Exactly as written in the opportunity. */
@@ -17,18 +17,25 @@ export type SkillEvidenceLevel = {
   assessment: { correct: number; answered: number; level: SkillLevel; tags: string[] };
 };
 
+/** Section labels as written by the resume parser. */
+const PROJECT_OR_WORK = /^(?:project|work|experience|internship)/i;
+const CERTIFICATE = /^(?:certif|course|training)/i;
+
 const rows = (list: ResumeSkillEvidence[]) =>
   Array.from(new Map(list.map((e) => [e.evidence, { label: e.sourceLabel, evidence: e.evidence }])).values()).slice(0, 2);
 
 /**
  * Evidence per listed skill, from the same matching and assessment rules as the
  * student's eligibility report, skill report and PDF. One row per listed skill,
- * in the opportunity's own wording.
+ * in the opportunity's own wording. A custom skill outside the skill list is found by
+ * reading the resume text, which recruiters do not receive, so its evidence comes
+ * from the submitted eligibility result (`checks`).
  */
 export function classifySkillEvidence(
   skills: string[],
   parsed: Partial<ParsedResume> | null | undefined,
-  assessments: { moduleTitle?: string | null; submittedAt?: string | null; skillResults: Record<string, AssessmentSkillResult> | null }[]
+  assessments: { moduleTitle?: string | null; submittedAt?: string | null; skillResults: Record<string, AssessmentSkillResult> | null }[],
+  checks: RequirementCheck[] = []
 ): SkillEvidenceLevel[] {
   const performance = skillPerformance(
     assessments.map((a) => ({ moduleTitle: a.moduleTitle ?? null, submittedAt: a.submittedAt ?? '1970-01-01', skillResults: a.skillResults }))
@@ -37,6 +44,11 @@ export function classifySkillEvidence(
 
   return unique.map((skill) => {
     const evidence = skillEvidence(skill, parsed);
+    const custom = isKnownSkill(skill) ? undefined : checks.find((c) => c.category === 'skill' && c.status === 'Met' && c.requirement.trim().toLowerCase() === skill.toLowerCase());
+    const quoted = (custom?.evidenceItems ?? []).map((i) => ({ label: i.source, evidence: i.text }));
+    const inProjects = quoted.filter((i) => PROJECT_OR_WORK.test(i.label));
+    const inCertificates = quoted.filter((i) => CERTIFICATE.test(i.label));
+    const listed = quoted.find((i) => !inProjects.includes(i) && !inCertificates.includes(i));
     const tags = (alternativeSkills(skill) ?? [skill]).flatMap(assessmentTagsFor);
     const wanted = new Set([skill, ...tags].map((t) => t.toLowerCase()));
     const results = performance.filter((p) => wanted.has(p.skill.toLowerCase()) && p.answered > 0);
@@ -44,10 +56,10 @@ export function classifySkillEvidence(
     const correct = results.reduce((n, p) => n + p.correct, 0);
     return {
       skill,
-      proficiency: evidence.proficiency,
-      claimed: evidence.listed[0] ? { evidence: evidence.listed[0].evidence } : null,
-      supported: rows([...evidence.projects, ...evidence.experience]),
-      certifications: rows(evidence.certifications),
+      proficiency: custom?.proficiency ?? evidence.proficiency,
+      claimed: evidence.listed[0] ? { evidence: evidence.listed[0].evidence } : listed ? { evidence: listed.evidence } : null,
+      supported: custom ? inProjects.slice(0, 2) : rows([...evidence.projects, ...evidence.experience]),
+      certifications: custom ? inCertificates.slice(0, 2) : rows(evidence.certifications),
       mentioned: rows(evidence.mentionedElsewhere),
       learning: evidence.learning[0] ? { evidence: evidence.learning[0].evidence } : null,
       assessment: { answered, correct, level: skillLevel(answered, correct), tags: results.map((r) => r.skill) },

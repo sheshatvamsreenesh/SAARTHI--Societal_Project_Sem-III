@@ -64,7 +64,7 @@ export default async function HrCandidateDetailPage({ params }: { params: Promis
   const preferred = reqs.filter((r) => r.kind === 'preferred');
   const criteria = reqs.filter((r) => r.kind === 'criterion');
   const missingMandatory = mandatory.filter((r) => r.status === 'Missing').map((r) => r.requirement);
-  const evidence = classifySkillEvidence([...opportunity.mandatorySkills, ...opportunity.preferredSkills], resume?.parsed, assessments);
+  const evidence = classifySkillEvidence([...opportunity.mandatorySkills, ...opportunity.preferredSkills], resume?.parsed, assessments, reqs);
   const listedNames = new Set(evidence.flatMap((e) => (alternativeSkills(e.skill) ?? definitionFor(e.skill).allOf ?? [e.skill]).map((s) => canonicalSkill(s))));
   const otherResumeSkills = (resume?.parsed.skills ?? []).filter((s) => !listedNames.has(canonicalSkill(s.skill)));
   const learningSkills = resume?.parsed.learningSkills ?? [];
