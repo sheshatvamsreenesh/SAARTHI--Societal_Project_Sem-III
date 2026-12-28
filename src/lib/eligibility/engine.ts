@@ -9,11 +9,13 @@ import type {
   StudentApplication,
 } from '../../types/saarthi';
 import { DISCIPLINES, requirementsForOpportunity, type ListingRequirement } from '../opportunities/requirements';
-import { parseResumeText, RESUME_PARSER_VERSION, resumeSections, type ResumeSection } from '../resume/parse';
+import { isLearningText, parseResumeText, RESUME_PARSER_VERSION, resumeSections, type ResumeSection } from '../resume/parse';
+import { assessmentTagsFor } from '../assessment/policy';
+import { countsAsEvidence, matchingEvidence, strongest } from '../skills/evidence';
 import { canonicalSkill, definitionFor, isKnownSkill, lineMentions } from '../skills/taxonomy';
 
 /**
- * Evidence-based eligibility (V2).
+ * Evidence-based eligibility (V3).
  *
  * Every requirement is Found ("Met"), Missing or Unclear:
  * - Found only with evidence from the resume's Technical Skills, Projects,
@@ -28,7 +30,7 @@ import { canonicalSkill, definitionFor, isKnownSkill, lineMentions } from '../sk
  * student); otherwise Eligible. No scores or percentages are invented.
  */
 
-export const ELIGIBILITY_ENGINE_VERSION = 2;
+export const ELIGIBILITY_ENGINE_VERSION = 3;
 
 const CLAIM_SOURCES = new Set(['skills', 'project', 'experience', 'certification']);
 
@@ -39,9 +41,7 @@ function joinNames(names: string[]): string {
 
 /** Resume evidence usable for skills; resumes without headings fall back to the whole text. */
 function claimEvidence(parsed: ParsedResume): ResumeSkillEvidence[] {
-  const all = parsed.skillEvidence ?? [];
-  const noSections = (parsed.sectionsFound ?? []).length === 0;
-  return all.filter((e) => CLAIM_SOURCES.has(e.source) || (noSections && e.source === 'other'));
+  return (parsed.skillEvidence ?? []).filter((e) => countsAsEvidence(e, parsed));
 }
 
 function evidenceItems(hits: ResumeSkillEvidence[]): RequirementEvidence[] {
@@ -58,8 +58,7 @@ function evidenceItems(hits: ResumeSkillEvidence[]): RequirementEvidence[] {
 
 function skillHits(skill: string, ctx: CheckContext): ResumeSkillEvidence[] {
   const def = definitionFor(skill);
-  const name = def.name.toLowerCase();
-  const direct = ctx.pool.filter((e) => e.skill.toLowerCase() === name);
+  const direct = matchingEvidence(skill, ctx.pool);
   if (direct.length || isKnownSkill(skill)) return direct;
   // Skills outside the taxonomy: literal, boundary-safe wording in the claim sections.
   const out: ResumeSkillEvidence[] = [];
@@ -67,7 +66,7 @@ function skillHits(skill: string, ctx: CheckContext): ResumeSkillEvidence[] {
     if (!CLAIM_SOURCES.has(section.source) && !(ctx.noSections && section.source === 'other')) continue;
     for (const line of section.lines) {
       const matched = lineMentions(def, line);
-      if (matched) out.push({ skill: def.name, category: 'other', source: section.source, sourceLabel: section.label, evidence: line.slice(0, 200), matchedText: matched });
+      if (matched && !isLearningText(line)) out.push({ skill: def.name, category: 'other', source: section.source, sourceLabel: section.label, evidence: line.slice(0, 200), matchedText: matched });
     }
   }
   return out;
@@ -80,6 +79,7 @@ interface CheckContext {
   lowText: boolean;
   sections: ResumeSection[];
   noSections: boolean;
+  now: Date;
 }
 
 function sourceSummary(items: RequirementEvidence[]): string {
@@ -95,7 +95,10 @@ function skillCheck(req: ListingRequirement, ctx: CheckContext): RequirementChec
 function alternativesCheck(req: ListingRequirement, ctx: CheckContext): RequirementCheck {
   const results = req.alternatives!.map((skill) => singleSkillCheck({ ...req, skill, alternatives: undefined, requirement: skill }, ctx));
   const met = results.find((r) => r.status === 'Met');
-  const base = { ...(met ?? results.find((r) => r.status === 'Unclear') ?? results[0]), id: req.id, requirement: req.requirement };
+  const assessmentTags = Array.from(new Set(req.alternatives!.flatMap(assessmentTagsFor)));
+  const base = { assessmentTags, ...(met ?? results.find((r) => r.status === 'Unclear') ?? results[0]), id: req.id, requirement: req.requirement };
+  // The assessment covers the option the student has; without one, any option may be asked.
+  if (!met) base.assessmentTags = assessmentTags;
   if (met) return { ...base, reason: `${met.requirement}: ${met.reason} The listing accepts any one of ${req.alternatives!.join(' or ')}.` };
   if (results.some((r) => r.status === 'Unclear')) {
     return { ...base, status: 'Unclear', reason: results.filter((r) => r.status === 'Unclear').map((r) => `${r.requirement}: ${r.reason}`).join(' ') };
@@ -110,7 +113,9 @@ function singleSkillCheck(req: ListingRequirement, ctx: CheckContext): Requireme
   const base = {
     id: req.id,
     kind,
-    requirement: def.allOf ? skill : def.name,
+    // The listing's own wording is kept; the canonical name is only used for matching.
+    requirement: req.requirement,
+    assessmentTags: assessmentTagsFor(skill),
     engineVersion: ELIGIBILITY_ENGINE_VERSION,
     level: req.level,
     category: 'skill' as const,
@@ -124,7 +129,7 @@ function singleSkillCheck(req: ListingRequirement, ctx: CheckContext): Requireme
     const missing = parts.filter((p) => !p.hits.length).map((p) => p.part);
     if (!missing.length) {
       const items = evidenceItems(parts.flatMap((p) => p.hits));
-      return { ...base, status: 'Met', evidence: items[0]?.text ?? '', evidenceSource: items[0]?.source, evidenceItems: items, reason: `Found ${joinNames(def.allOf)} in ${sourceSummary(items)}.`, blocking: false };
+      return { ...base, status: 'Met', evidence: items[0]?.text ?? '', evidenceSource: items[0]?.source, evidenceItems: items, reason: `Found ${joinNames(def.allOf)} in ${sourceSummary(items)}.`, blocking: false, proficiency: parts.every((p) => strongest(p.hits) === 'demonstrated') ? 'demonstrated' : 'claimed' };
     }
     if (ctx.lowText) {
       return { ...base, status: 'Unclear', evidence: '', reason: 'The resume text could not be read clearly, so this could not be checked.', blocking: blockingIfNotFound };
@@ -143,14 +148,16 @@ function singleSkillCheck(req: ListingRequirement, ctx: CheckContext): Requireme
   const hits = skillHits(skill, ctx);
   if (hits.length) {
     const items = evidenceItems(hits);
-    const asWritten = hits.find((h) => h.matchedText && h.matchedText.toLowerCase() !== def.name.toLowerCase())?.matchedText;
+    const viaOther = hits.every((h) => h.skill.toLowerCase() !== def.name.toLowerCase()) ? hits[0].skill : null;
+    const asWritten = viaOther ? undefined : hits.find((h) => h.matchedText && h.matchedText.toLowerCase() !== def.name.toLowerCase())?.matchedText;
     return {
       ...base,
       status: 'Met',
+      proficiency: strongest(hits) ?? 'claimed',
       evidence: items[0].text,
       evidenceSource: items[0].source,
       evidenceItems: items,
-      reason: `Found in ${sourceSummary(items)}${asWritten ? ` (written as “${asWritten}”)` : ''}.`,
+      reason: `Found in ${sourceSummary(items)}${viaOther ? ` (shown through ${viaOther})` : asWritten ? ` (written as “${asWritten}”)` : ''}.`,
       blocking: false,
     };
   }
@@ -159,8 +166,24 @@ function singleSkillCheck(req: ListingRequirement, ctx: CheckContext): Requireme
     return { ...base, status: 'Unclear', evidence: '', reason: 'The resume text could not be read clearly (it may be scanned), so this skill could not be checked.', blocking: blockingIfNotFound };
   }
 
+  // Still being learned: shown, but not proof of the skill.
+  const learning = matchingEvidence(skill, ctx.others).filter((e) => e.proficiency === 'learning');
+  if (learning.length) {
+    const items = evidenceItems(learning);
+    return {
+      ...base,
+      status: req.level === 'unclear' ? 'Unclear' : 'Missing',
+      proficiency: 'learning',
+      evidence: items[0].text,
+      evidenceSource: items[0].source,
+      evidenceItems: items,
+      reason: `Learning / In Progress: the resume says ${def.name} is still being learned, so it is not counted as a proven skill.`,
+      blocking: req.level === 'mandatory' || req.level === 'unclear',
+    };
+  }
+
   // Mentioned only outside the claim sections (summary, education, other).
-  const elsewhere = ctx.others.filter((e) => e.skill.toLowerCase() === def.name.toLowerCase());
+  const elsewhere = matchingEvidence(skill, ctx.others);
   if (elsewhere.length) {
     const items = evidenceItems(elsewhere);
     return {
@@ -253,6 +276,11 @@ function levelOfEntry(e: ResumeEducationEntry): string {
   return 'other';
 }
 
+/** Year in which the current academic year ends (July to June): 2027 for December 2026. */
+export function academicEndYear(now: Date): number {
+  return now.getMonth() >= 6 ? now.getFullYear() + 1 : now.getFullYear();
+}
+
 function describeEntry(e: ResumeEducationEntry): string {
   const years = e.graduationYear ? `${e.startYear ? `${e.startYear}–` : ''}${e.graduationYear}${e.expected ? ' (expected)' : ''}` : '';
   return [e.degree || 'Qualification not stated', e.institution, years].filter(Boolean).join(', ');
@@ -342,6 +370,30 @@ function educationCheck(req: ListingRequirement, ctx: CheckContext): Requirement
     candidates = matching;
   }
 
+  // "Final-year students": worked out from today's date and the graduation year.
+  if (e.studyYear) {
+    const withYear = candidates.filter((x) => /^\d{4}$/.test(x.graduationYear));
+    if (!withYear.length) {
+      return { ...base, status: 'Unclear', ...asEvidence(candidates[0]), reason: 'The listing asks for a particular year of study; your graduation year could not be read. Add a clarification.', blocking };
+    }
+    const finalYear = academicEndYear(ctx.now);
+    const fits = (year: number) =>
+      (e.studyYear!.final && year === finalYear) || (e.studyYear!.preFinal && year === finalYear + 1) || (e.studyYear!.graduates && year < finalYear);
+    const inYear = withYear.filter((x) => fits(Number(x.graduationYear)));
+    if (!inYear.length) {
+      const year = Number(withYear[0].graduationYear);
+      const wanted = [e.studyYear.preFinal && `pre-final-year (graduating in ${finalYear + 1})`, e.studyYear.final && `final-year (graduating in ${finalYear})`, e.studyYear.graduates && 'graduated'].filter(Boolean).join(' or ');
+      return {
+        ...base,
+        status: 'Missing',
+        ...asEvidence(withYear[0]),
+        reason: `The listing is for ${wanted} candidates; your resume shows graduation in ${year}${year > finalYear ? `, which is ${year - finalYear} year${year - finalYear === 1 ? '' : 's'} before final year is completed` : ''}.`,
+        blocking,
+      };
+    }
+    candidates = inYear;
+  }
+
   // Graduation batch.
   if (e.batchYears.length) {
     const withYear = candidates.filter((x) => x.graduationYear);
@@ -386,9 +438,13 @@ function experienceCheck(req: ListingRequirement, ctx: CheckContext): Requiremen
     level: req.level,
     category: 'experience' as const,
     listingEvidence: req.evidence,
+    minMonths: req.minMonths ?? 0,
   };
   const blocking = req.level !== 'preferred';
   const needed = req.minMonths ?? 0;
+  if (needed === 0) {
+    return { ...base, status: 'Met', evidence: '', reason: 'The listing is open to freshers; no work experience is needed.', blocking: false };
+  }
   const entries = ctx.parsed.experienceEntries ?? [];
   const known = entries.filter((x) => x.months !== null);
   const total = known.reduce((sum, x) => sum + (x.months ?? 0), 0);
@@ -491,7 +547,8 @@ export function analyseEligibility(
   opportunity: Opportunity,
   resumeText: string,
   parsedInput: ParsedResume | null | undefined,
-  clarifications: Record<string, string> = {}
+  clarifications: Record<string, string> = {},
+  options: { now?: Date } = {}
 ): EligibilityAnalysis {
   const parsed = currentParsed(resumeText, parsedInput);
   const pool = claimEvidence(parsed);
@@ -503,6 +560,7 @@ export function analyseEligibility(
     lowText: parsed.textQuality === 'low',
     sections: resumeSections(resumeText),
     noSections: (parsed.sectionsFound ?? []).length === 0,
+    now: options.now ?? new Date(),
   };
 
   const listing = requirementsForOpportunity(opportunity);
@@ -555,7 +613,7 @@ export function summarise(
   requirements: RequirementCheck[],
   clarifications: Record<string, string>
 ): Omit<EligibilityAnalysis, 'requirements'> {
-  const v2 = requirements.some((r) => r.engineVersion === ELIGIBILITY_ENGINE_VERSION);
+  const v2 = requirements.some((r) => (r.engineVersion ?? 0) >= 2);
   const missingBlocking = requirements.filter((r) => r.status === 'Missing' && (v2 ? r.blocking : r.kind === 'mandatory')).length;
   const unresolved = requirements.filter((r) => r.blocking && r.status === 'Unclear' && !clarifications[r.id]?.trim()).length;
 
@@ -642,6 +700,13 @@ export const OVERALL_LABELS: Record<EligibilityOverall, string> = {
   needs_clarification: 'Needs Clarification',
   not_eligible: 'Not Eligible',
 };
+
+/** Stored application status in the wording used everywhere (student, recruiter and PDF). */
+export function eligibilityStatusLabel(status: string): string {
+  if (status === 'Meets Baseline Eligibility') return OVERALL_LABELS.eligible;
+  if (status === 'Partially Eligible') return OVERALL_LABELS.partially_eligible;
+  return status;
+}
 
 /** Missing mandatory requirements, for career guidance. */
 export function missingMandatory(requirements: RequirementCheck[]): RequirementCheck[] {

@@ -1,5 +1,5 @@
 import type { EducationLevel, Opportunity, RequirementLevel } from '../../types/saarthi';
-import { canonicalSkill, findSkillMentionsAt } from '../skills/taxonomy';
+import { alternativeSkills, canonicalSkill, findSkillMentionsAt } from '../skills/taxonomy';
 
 /**
  * Extracts requirements from job listing text without inventing any.
@@ -26,6 +26,8 @@ export interface EducationRequirement {
   batchYears: number[];
   /** The listing asks for a completed degree. */
   requiresCompleted: boolean;
+  /** Year of study named by the listing ("final-year students"). */
+  studyYear?: { preFinal: boolean; final: boolean; graduates: boolean };
 }
 
 export interface ListingRequirement {
@@ -93,7 +95,7 @@ export const DISCIPLINES: { label: string; pattern: RegExp }[] = [
 ];
 
 const EDUCATION_MENTION =
-  /\b(b\.?\s?tech|b\.\s?e\b|bca|mca|b\.?\s?sc|m\.?\s?sc|b\.?\s?com|m\.?\s?com|bba|mba|pgdm|m\.?\s?tech|bachelor(?:'s)?|master(?:'s)?|graduates?|graduation|undergraduate|post[\s-]?graduate|degree|diploma|12th|class\s+xii|higher\s+secondary|pass[\s-]?outs?|batch)\b/i;
+  /\b(b\.?\s?tech|b\.\s?e\b|bca|mca|b\.?\s?sc|m\.?\s?sc|b\.?\s?com|m\.?\s?com|bba|mba|pgdm|m\.?\s?tech|bachelor(?:'s)?|master(?:'s)?|graduates?|graduation|undergraduate|post[\s-]?graduate|degree|diploma|12th|class\s+xii|higher\s+secondary|pass[\s-]?outs?|batch|(?:pre[\s-]?)?final[\s-]year)\b/i;
 const EXPERIENCE_PATTERN =
   /(?:(?:minimum|min\.?|at\s+least|atleast)\s+)?(\d{1,2}(?:\.\d)?)\s*(?:\+|plus)?\s*(?:(?:-|–|to)\s*(\d{1,2})\s*)?\+?\s*(years?|yrs?|months?)\b(?:\s+of)?(?:\s+(?:relevant|professional|industry|work|hands[\s-]on|prior))*\s+(?:experience|exp\b)/i;
 const EXPERIENCE_PATTERN_2 = /\bexperience\s*(?:of|:|-)?\s*(?:minimum|min\.?|at\s+least)?\s*(\d{1,2}(?:\.\d)?)\s*\+?\s*(years?|yrs?|months?)\b/i;
@@ -176,7 +178,13 @@ export function parseEducationRequirement(sentence: string): EducationRequiremen
         .map((m) => Number(m[1]))
     )
   );
-  if (!levels.size && !batchYears.length) return null;
+  const preFinal = /\bpre[\s-]?final(?:[\s-]year)?\b/i.test(sentence);
+  const final = /\bfinal[\s-]year\b/i.test(sentence.replace(/\bpre[\s-]?final[\s-]year\b/gi, ' '));
+  const studyYear =
+    preFinal || final
+      ? { preFinal, final, graduates: /\b(?:(?<!under)(?<!post)(?<!post[\s-])graduates?|graduated|fresh(?:ers?)?|pass[\s-]?outs?)\b/i.test(sentence) }
+      : undefined;
+  if (!levels.size && !batchYears.length && !studyYear) return null;
   const anyDiscipline = /\bany\s+(?:graduate|degree|discipline|stream|branch|bachelor)/i.test(sentence);
   return {
     levels: Array.from(levels),
@@ -184,7 +192,8 @@ export function parseEducationRequirement(sentence: string): EducationRequiremen
     disciplines: anyDiscipline ? [] : disciplinesIn(sentence),
     allowsRelated: /\b(related|equivalent|similar|allied|relevant)\b/i.test(sentence) || anyDiscipline,
     batchYears,
-    requiresCompleted: /\b(completed|degree\s+holders?|must\s+have\s+(?:a|completed)|graduated)\b/i.test(sentence),
+    requiresCompleted: /\b(completed|degree\s+holders?|must\s+have\s+(?:a|completed)|graduated)\b/i.test(sentence) && !studyYear,
+    ...(studyYear ? { studyYear } : {}),
   };
 }
 
@@ -220,6 +229,8 @@ function skillGroups(sentence: string): { skill: string; index: number }[][] {
   }
   return groups.map((g) => g.map(({ skill, index }) => ({ skill, index })));
 }
+
+const sameWording = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
 
 function addRequirement(list: ListingRequirement[], req: ListingRequirement) {
   const existing = list.find((r) => r.id === req.id);
@@ -350,26 +361,37 @@ export function requirementsForOpportunity(opportunity: Opportunity): ListingReq
     return list;
   }
 
-  // Structured (sample) listings: skills are stated explicitly as mandatory or preferred.
+  // Structured listings: skills are stated explicitly as mandatory or preferred. Every
+  // listed mandatory skill keeps its own row and its own wording; aliases are used for
+  // matching only, so two items are never merged into one.
   const list: ListingRequirement[] = [];
+  const skillId = (skill: string) => {
+    const canonical = `skill-${slug(canonicalSkill(skill))}`;
+    const taken = list.find((r) => r.id === canonical);
+    return !taken || sameWording(taken.requirement, skill) ? canonical : `skill-${slug(skill)}-listed`;
+  };
   for (const skill of opportunity.mandatorySkills) {
     addRequirement(list, {
-      id: `skill-${slug(canonicalSkill(skill))}`,
+      id: skillId(skill),
       category: 'skill',
       level: 'mandatory',
       requirement: skill,
       skill,
+      alternatives: alternativeSkills(skill) ?? undefined,
       evidence: `Mandatory skills: ${opportunity.mandatorySkills.join(', ')}`,
       reason: 'Listed under the mandatory skills for this role.',
     });
   }
   for (const skill of opportunity.preferredSkills) {
+    // Already required under the same or another name: the mandatory row covers it.
+    if (list.some((r) => r.level === 'mandatory' && canonicalSkill(r.requirement) === canonicalSkill(skill))) continue;
     addRequirement(list, {
-      id: `skill-${slug(canonicalSkill(skill))}`,
+      id: skillId(skill),
       category: 'skill',
       level: 'preferred',
       requirement: skill,
       skill,
+      alternatives: alternativeSkills(skill) ?? undefined,
       evidence: `Preferred skills: ${opportunity.preferredSkills.join(', ')}`,
       reason: 'Listed under the preferred skills for this role.',
     });
@@ -387,7 +409,7 @@ export function requirementsForOpportunity(opportunity: Opportunity): ListingReq
         evidence: criterion,
         reason: 'Listed under the eligibility criteria for this role.',
       });
-    } else if (months !== null && months > 0) {
+    } else if (months !== null) {
       addRequirement(list, {
         id: `experience-${index + 1}`,
         category: 'experience',

@@ -56,6 +56,15 @@ export interface Opportunity {
   searchLocation?: string;
   /** Skills the listing mentions without saying whether they are required (live listings only). */
   mentionedSkills?: string[];
+  /** Listing of an invented demonstration company; never shown as a verified employer. */
+  isDemo?: boolean;
+  /** True when a company listing is no longer open (closed, unpublished or past its deadline). */
+  closed?: boolean;
+  /** Experience asked for, in years, when the listing states it. */
+  minExperienceYears?: number;
+  maxExperienceYears?: number;
+  openings?: number;
+  durationMonths?: number;
 }
 
 export interface OpportunityCategory {
@@ -87,6 +96,26 @@ export type ApplicationStage =
   | 'Assessment Completed'
   | 'Skill Report Ready';
 
+/** What was sent when the student pressed Submit Application (frozen in the database). */
+export interface ApplicationSubmission {
+  /** Recorded by an earlier version, before applications were submitted explicitly. */
+  legacy: boolean;
+  resumeFileName: string | null;
+  resumeUploadedAt: string | null;
+  overall: EligibilityOverall | null;
+  checkedAt: string | null;
+  assessment: { score: number; total: number; percentage: number; submittedAt: string | null } | null;
+}
+
+/** Recruitment status visible to the student. Internal recruiter notes are never included. */
+export interface ApplicationUpdate {
+  status: string;
+  updatedAt: string | null;
+  interviewAt: string | null;
+  interviewLink: string;
+  interviewVenue: string;
+}
+
 export interface StudentApplication {
   id: string;
   opportunityId: string;
@@ -103,6 +132,13 @@ export interface StudentApplication {
     | 'Not Eligible'
     | 'Pending Resume';
   assessmentStatus: 'Not Started' | 'Scheduled' | 'Completed';
+  source?: Opportunity['source'];
+  isDemo?: boolean;
+  moduleId?: string | null;
+  /** null = started but never submitted. */
+  submittedAt?: string | null;
+  submission?: ApplicationSubmission | null;
+  recruitment?: ApplicationUpdate | null;
 }
 
 export interface ResumeFileDetails {
@@ -148,7 +184,7 @@ export interface AssessmentModule {
   assessmentTypes: QuestionType[];
   durationMinutes: number;
   totalQuestions: number;
-  status: 'Scheduled' | 'Available' | 'Completed';
+  status: 'Required' | 'Retest Recommended' | 'Available' | 'Completed';
   scheduledLabel: string;
   instructions: string[];
   questions: AssessmentQuestion[];
@@ -157,10 +193,15 @@ export interface AssessmentModule {
 export interface SkillVerificationEntry {
   skill: string;
   claimedInResume: boolean;
-  demonstrationLevel: 'Demonstrated' | 'Needs Improvement' | 'Not Assessed';
+  demonstrationLevel: 'Demonstrated' | 'Needs Improvement' | 'Limited Evidence' | 'Not Assessed';
   observedAccuracyLabel: string;
   assessmentModule: string;
   notes: string;
+  /** Strongest resume evidence; null when the resume does not show the skill. */
+  resumeEvidence?: SkillProficiency | null;
+  questionsAttempted?: number;
+  correctAnswers?: number;
+  recommendation?: string;
 }
 
 export interface LearningResource {
@@ -229,6 +270,8 @@ export interface ResumeEducationEntry {
 /** Where in the resume a skill was evidenced. */
 export type ResumeEvidenceSource = 'skills' | 'project' | 'experience' | 'certification' | 'education' | 'other';
 
+export type SkillProficiency = 'demonstrated' | 'claimed' | 'learning';
+
 export interface ResumeSkillEvidence {
   skill: string;
   category: string;
@@ -238,6 +281,8 @@ export interface ResumeSkillEvidence {
   /** Original resume text (kept for traceability). */
   evidence: string;
   matchedText: string;
+  /** 'demonstrated' = used in a project, job or certificate; 'claimed' = only listed; 'learning' = still being learned. */
+  proficiency?: SkillProficiency;
 }
 
 export interface ResumeExperienceEntry {
@@ -291,6 +336,8 @@ export interface ParsedResume {
   experienceEntries?: ResumeExperienceEntry[];
   projectEntries?: ResumeProjectEntry[];
   certifications?: ResumeCertificationEntry[];
+  /** Skills the resume says are still being learned. Never counted as proven. */
+  learningSkills?: EvidenceMatch[];
   /** Section headings recognised in the resume. */
   sectionsFound?: string[];
 }
@@ -336,6 +383,12 @@ export interface RequirementCheck {
   evidenceItems?: RequirementEvidence[];
   /** Listing text the requirement was taken from, or why it applies. */
   listingEvidence?: string;
+  /** Strongest resume evidence for a skill. */
+  proficiency?: SkillProficiency;
+  /** Question bank tags that cover this skill (empty when SAARTHI has no questions for it). */
+  assessmentTags?: string[];
+  /** Months of experience the listing asks for. */
+  minMonths?: number;
 }
 
 export type EligibilityOverall = 'eligible' | 'partially_eligible' | 'not_eligible' | 'needs_clarification';
@@ -370,6 +423,8 @@ export interface LiveAssessmentSession {
   startedAt: string;
   expiresAt: string;
   serverNow: string;
+  violationCount?: number;
+  violationLimit?: number;
   questions: LiveAssessmentQuestion[];
 }
 

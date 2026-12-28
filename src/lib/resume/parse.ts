@@ -8,33 +8,46 @@ import type {
   ResumeExperienceEntry,
   ResumeProjectEntry,
   ResumeSkillEvidence,
+  SkillProficiency,
 } from '../../types/saarthi';
 import { canonicalSkill, findSkillDefinition, findSkillMentions, SKILL_CATEGORY_LABELS, type SkillCategory } from '../skills/taxonomy';
 
 /**
- * Section-aware, rule-based resume parser (V2).
+ * Section-aware, rule-based resume parser (V3).
  *
  * It only reports what is literally present in the extracted text and keeps
  * the original lines as evidence. Nothing is invented. Institutions are
  * always attached to a qualification and never become qualifications.
  */
 
-export const RESUME_PARSER_VERSION = 2;
+export const RESUME_PARSER_VERSION = 3;
 
 type Section = 'header' | 'summary' | 'education' | 'skills' | 'experience' | 'projects' | 'certifications' | 'other';
 
 const SECTION_HEADINGS: { key: Section; pattern: RegExp }[] = [
   { key: 'education', pattern: /^(education(al)?(\s+(background|qualifications?|details))?|academic(s|\s+(details|qualifications?|background|profile|record))?|(educational\s+)?qualifications?|education\s*(&|and)\s*qualifications?)$/i },
-  { key: 'skills', pattern: /^((technical|key|core|professional|relevant|it|computer)\s+)?skills?(\s*(&|and)\s*(tools|technologies|competencies|interests|abilities))?(\s+summary)?$|^(technical\s+)?(competencies|proficiencies)$|^(tools|technologies)(\s*(&|and)\s*(technologies|tools))?$|^tech(nical)?\s+stack$/i },
+  { key: 'skills', pattern: /^((technical|key|core|professional|relevant|it|computer|soft|interpersonal|other)\s+)?skills?(\s*(&|and)\s*(tools|technologies|competencies|interests|abilities))?(\s+summary)?$|^(technical\s+)?(competencies|proficiencies)$|^(tools|technologies)(\s*(&|and)\s*(technologies|tools))?$|^tech(nical)?\s+stack$/i },
   { key: 'experience', pattern: /^((work|professional|industry|relevant|internship)\s+)?experiences?$|^internships?(\s+experience)?$|^employment(\s+history)?$|^work\s+history$|^experience\s*(&|and)\s*internships?$/i },
   { key: 'projects', pattern: /^((academic|personal|key|major|selected|technical|notable)\s+)?projects?(\s*(&|and)\s*(research|publications))?$/i },
-  { key: 'certifications', pattern: /^(certifications?|certificates?|licenses?\s*(&|and)\s*certifications?|courses?\s*(&|and)\s*certifications?|certifications?\s*(&|and)\s*(courses?|trainings?|achievements?))$/i },
+  { key: 'certifications', pattern: /^(certifications?|certificates?|licenses?\s*(&|and)\s*certifications?|courses?\s*(&|and)\s*certifications?|(professional\s+)?certifications?\s*(&|and|,|\/)\s*(courses?|trainings?|achievements?|learning|coursework|workshops?|awards?)|(online\s+)?courses?(\s*(&|and)\s*(trainings?|learning|workshops?))?|trainings?(\s*(&|and)\s*(certifications?|courses?|workshops?|learning))?|(continuous|ongoing|online|additional)\s+learning|learning\s*(&|and)\s*certifications?)$/i },
   { key: 'summary', pattern: /^(summary|profile|professional\s+summary|career\s+objective|objective|about\s+me|profile\s+summary)$/i },
-  { key: 'other', pattern: /^(achievements?|awards?(\s*(&|and)\s*achievements?)?|extra[-\s]?curricular(\s+activities)?|co[-\s]?curricular(\s+activities)?|hobbies|interests|languages(\s+known)?|declaration|personal\s+(details|information|profile)|positions?\s+of\s+responsibility|leadership|volunteer(ing)?(\s+experience)?|publications?|relevant\s+coursework|coursework|references?|activities)$/i },
+  { key: 'other', pattern: /^((additional|other|general)\s+(information|info|details)|miscellaneous|strengths?|soft\s+skills\s*(&|and)\s*languages|languages\s*(&|and)\s*(interests|hobbies)|(hobbies|interests)\s*(&|and)\s*(languages|interests|hobbies|activities)|(achievements?|activities)\s*(&|and)\s*(activities|achievements?|awards?|leadership)|languages\s+(spoken|proficiency)|achievements?|awards?(\s*(&|and)\s*achievements?)?|extra[-\s]?curricular(\s+activities)?|co[-\s]?curricular(\s+activities)?|hobbies|interests|languages(\s+known)?|declaration|personal\s+(details|information|profile)|positions?\s+of\s+responsibility|leadership|volunteer(ing)?(\s+experience)?|publications?|relevant\s+coursework|coursework|references?|activities)$/i },
 ];
 
 /** Headings that may carry content on the same line ("Technical Skills: Python, Java"). */
 const INLINE_HEADING = /^((?:technical|key|core)\s+skills|skills|certifications?)\s*[:\-–]\s*(.+)$/i;
+
+/** Spoken languages ("Languages: English, Hindi") are personal information, never a skill or a project. */
+const SPOKEN_LANGUAGES = /\b(english|hindi|telugu|tamil|kannada|malayalam|marathi|gujarati|bengali|punjabi|odia|assamese|urdu|sanskrit|konkani|french|german|spanish|japanese)\b/i;
+const INLINE_OTHER = /^(additional\s+(?:information|details)|hobbies|interests|languages(?:\s+(?:known|spoken))?|strengths?)\s*[:\-–]\s*(.+)$/i;
+
+/** Wording that says a skill is still being learned. "Machine Learning: …" is a skill label, not a cue. */
+const LEARNING_CUE =
+  /\b(?:currently|presently|actively|now)\s+(?:learning|studying|exploring|pursuing)\b|(?<!\b(?:machine|deep|reinforcement|supervised|transfer|e|online)[\s-])\blearning\s*[:–-]\s|\b(?:started|beginning|keen\s+on|interested\s+in|planning\s+on)\s+learning\b|\blearning\s+(?:the\s+)?(?:basics|fundamentals)\b|\bin[\s-]progress\b|\(\s*(?:learning|ongoing|pursuing|currently\s+learning)\s*\)/i;
+
+export function isLearningText(text: string): boolean {
+  return LEARNING_CUE.test(text);
+}
 
 const SECTION_LABELS: Record<Section, string> = {
   header: 'Header',
@@ -173,15 +186,25 @@ function splitSections(lines: string[]): { sections: Record<Section, string[]>; 
   };
   const found: Section[] = [];
   let current: Section = 'header';
-  for (const line of lines) {
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
     const key = headingKey(line);
+    if (key && current === 'skills' && /^languages$/i.test(line.replace(/[|:]+$/, '').trim()) && !SPOKEN_LANGUAGES.test(lines[i + 1] ?? '')) {
+      continue; // "Languages" as a group label inside the skills section
+    }
     if (key) {
       current = key;
       if (!found.includes(key)) found.push(key);
       continue;
     }
+    const personal = line.match(INLINE_OTHER);
+    if (personal && (!/^languages/i.test(personal[1]) || SPOKEN_LANGUAGES.test(personal[2]))) {
+      sections.other.push(line);
+      if (current === 'projects' || current === 'experience' || current === 'certifications') current = 'other';
+      continue;
+    }
     const inline = line.match(INLINE_HEADING);
-    if (inline && current !== 'projects' && current !== 'experience') {
+    if (inline && (/certif/i.test(inline[1]) || (current !== 'projects' && current !== 'experience'))) {
       current = /certif/i.test(inline[1]) ? 'certifications' : 'skills';
       if (!found.includes(current)) found.push(current);
       sections[current].push(inline[2].trim());
@@ -611,7 +634,7 @@ function parseProjects(lines: string[], now: Date): ResumeProjectEntry[] {
 function parseCertifications(lines: string[]): ResumeCertificationEntry[] {
   const out: ResumeCertificationEntry[] = [];
   for (const line of lines) {
-    if (line.length < 4) continue;
+    if (line.length < 4 || isLearningText(line)) continue;
     const year = line.match(new RegExp(`\\b${YEAR}\\b`))?.[0] ?? '';
     const withoutYear = tidy(line.replace(new RegExp(`\\(?\\b(?:${MONTH}\\s*)?${YEAR}\\b\\)?`, 'gi'), ' '));
     const byMatch = withoutYear.match(/^(.*?)\s+(?:by|from|issued\s+by)\s+(.+)$/i);
@@ -639,6 +662,23 @@ const CATEGORY_LABEL_RULES: { pattern: RegExp; category: SkillCategory }[] = [
   { pattern: /cloud/i, category: 'cloud' },
 ];
 
+/** Group labels that PDF tables put in front of the skills without a colon ("Visualisation Matplotlib"). */
+const LABEL_WORDS =
+  /^(?:(?:programming|scripting|markup)\s+languages?|languages?|(?:data\s+)?visuali[sz]ations?(?:\s+(?:tools?|libraries))?|(?:(?:developer|development|design|other|bi)\s+)?tools?(?:\s*(?:&|and|\/)\s*(?:platforms?|technologies|software|libraries))?|librar(?:y|ies)|(?:web\s+)?frameworks?(?:\s*(?:&|and|\/)\s*librar(?:y|ies))?|databases?|platforms?|technologies|software|front[\s-]?end|back[\s-]?end|web\s+(?:technologies|development)|cloud(?:\s+platforms?)?|version\s+control|operating\s+systems?|core\s+(?:concepts?|subjects?)|concepts?|ides?|others?)$/i;
+
+/** Splits "Tools Jupyter Notebook" into its label and "Jupyter Notebook"; the label must be followed by a known skill. */
+function splitJoinedLabel(line: string): { label: string; rest: string } | null {
+  const first = line.split(/\s*[,|;•]\s*/)[0].trim();
+  if (isSkillItem(first)) return null;
+  const words = first.split(/\s+/);
+  for (let n = Math.min(4, words.length - 1); n >= 1; n -= 1) {
+    const label = words.slice(0, n).join(' ');
+    const skill = words.slice(n).join(' ');
+    if (LABEL_WORDS.test(label) && isSkillItem(skill)) return { label, rest: line.trim().slice(label.length).trim() };
+  }
+  return null;
+}
+
 function categoryFromLabel(label: string): SkillCategory | undefined {
   return CATEGORY_LABEL_RULES.find((r) => r.pattern.test(label))?.category;
 }
@@ -653,11 +693,18 @@ function scanSkillsSection(lines: string[]): SkillScanResult {
   const byCategory: Record<string, string[]> = {};
   for (const line of lines) {
     const labelled = line.match(/^([A-Za-z][A-Za-z /&-]{1,40}?)\s*[:\-–]\s+(.+)$/);
-    const labelCategory = labelled ? categoryFromLabel(labelled[1]) : undefined;
-    const content = labelled ? labelled[2] : line;
+    const joined = labelled ? null : splitJoinedLabel(line);
+    const label = labelled?.[1] ?? joined?.label;
+    const labelCategory = label ? categoryFromLabel(label) : undefined;
+    const content = labelled ? (splitJoinedLabel(labelled[2])?.rest ?? labelled[2]) : joined ? joined.rest : line;
+    // "Learning: Docker" / "Currently learning Docker and React" covers the whole line.
+    const lineLearning = isLearningText(line) && !/\(\s*(?:learning|ongoing|pursuing|in[\s-]progress|currently\s+learning)\s*\)/i.test(line);
     const seenInLine = new Set<string>();
     const items = content.split(/\s*[,|;•]\s*/).map((s) => s.trim().replace(/[.]+$/, '')).filter(Boolean);
-    for (const item of items) {
+    for (const raw of items) {
+      const item = splitJoinedLabel(raw)?.rest ?? raw;
+      if (LABEL_WORDS.test(item) && !isSkillItem(item)) continue; // a label on its own is not a skill
+      const learning = lineLearning || isLearningText(item);
       const mentions = isSkillItem(item)
         ? [{ skill: canonicalSkill(item), category: findSkillDefinition(item)!.category, matchedText: item }]
         : findSkillMentions(item);
@@ -673,16 +720,18 @@ function scanSkillsSection(lines: string[]): SkillScanResult {
           sourceLabel: 'Technical Skills',
           evidence: clip(line),
           matchedText: qualified ? item : m.matchedText,
+          proficiency: learning ? 'learning' : 'claimed',
         });
+        if (learning) continue;
         const label = SKILL_CATEGORY_LABELS[category as SkillCategory] ?? category;
         byCategory[label] = byCategory[label] ?? [];
         const display = qualified ? `${m.skill} (${item.split(/\s+/)[0].toLowerCase()})` : m.skill;
         if (!byCategory[label].includes(display)) byCategory[label].push(display);
       }
       // Unknown but plausible skill items (short, listed in the skills section) are kept as written.
-      if (!mentions.length && item.length >= 2 && item.length <= 40 && item.split(/\s+/).length <= 4 && /[A-Za-z]/.test(item) && !/\d{4}/.test(item)) {
+      if (!mentions.length && !learning && item.length >= 2 && item.length <= 40 && item.split(/\s+/).length <= 4 && /[A-Za-z]/.test(item) && !/\d{4}/.test(item)) {
         const name = item.replace(/\s+/g, ' ');
-        evidence.push({ skill: name, category: labelCategory ?? 'other', source: 'skills', sourceLabel: 'Technical Skills', evidence: clip(line), matchedText: item });
+        evidence.push({ skill: name, category: labelCategory ?? 'other', source: 'skills', sourceLabel: 'Technical Skills', evidence: clip(line), matchedText: item, proficiency: 'claimed' });
         const label = labelCategory ? SKILL_CATEGORY_LABELS[labelCategory] : 'Other skills';
         byCategory[label] = byCategory[label] ?? [];
         if (!byCategory[label].includes(name)) byCategory[label].push(name);
@@ -692,12 +741,15 @@ function scanSkillsSection(lines: string[]): SkillScanResult {
   return { evidence, byCategory };
 }
 
+const DEMONSTRATED_SOURCES = new Set<ResumeEvidenceSource>(['project', 'experience', 'certification']);
+
 function scanLines(lines: string[], source: ResumeEvidenceSource, sourceLabel: string): ResumeSkillEvidence[] {
   const out: ResumeSkillEvidence[] = [];
   for (const line of lines) {
     for (const m of findSkillMentions(line)) {
-      if (out.some((o) => o.skill === m.skill)) continue;
-      out.push({ skill: m.skill, category: m.category, source, sourceLabel, evidence: clip(line), matchedText: m.matchedText });
+      const proficiency: SkillProficiency = isLearningText(line) ? 'learning' : DEMONSTRATED_SOURCES.has(source) ? 'demonstrated' : 'claimed';
+      if (out.some((o) => o.skill === m.skill && (o.proficiency !== 'learning' || proficiency === 'learning'))) continue;
+      out.push({ skill: m.skill, category: m.category, source, sourceLabel, evidence: clip(line), matchedText: m.matchedText, proficiency });
     }
   }
   return out;
@@ -745,7 +797,7 @@ export function parseResumeText(rawText: string, options: ParseOptions = {}): Pa
   for (const p of projectEntries) {
     const pLines = sections.projects.length ? [p.evidence, p.description] : [];
     for (const s of p.technologies) {
-      skillEvidence.push({ skill: s, category: findSkillDefinition(s)?.category ?? 'other', source: 'project', sourceLabel: `Project: ${p.title}`, evidence: p.evidence, matchedText: s });
+      skillEvidence.push({ skill: s, category: findSkillDefinition(s)?.category ?? 'other', source: 'project', sourceLabel: `Project: ${p.title}`, evidence: p.evidence, matchedText: s, proficiency: 'demonstrated' });
     }
     skillEvidence.push(...scanLines(pLines, 'project', `Project: ${p.title}`).filter((e) => !p.technologies.includes(e.skill)));
   }
@@ -754,6 +806,7 @@ export function parseResumeText(rawText: string, options: ParseOptions = {}): Pa
     skillEvidence.push(...scanLines([x.evidence, ...x.responsibilities], 'experience', label));
   }
   for (const c of certifications) skillEvidence.push(...scanLines([c.evidence], 'certification', `Certification: ${c.name}`));
+  skillEvidence.push(...scanLines(sections.certifications.filter(isLearningText), 'certification', 'Learning in progress'));
   skillEvidence.push(...scanLines(sections.education, 'education', 'Education'));
   skillEvidence.push(...scanLines([...sections.summary, ...sections.other, ...sections.header], 'other', 'Summary / other sections'));
   // Resumes without recognisable headings: the whole text is the only evidence available.
@@ -761,9 +814,15 @@ export function parseResumeText(rawText: string, options: ParseOptions = {}): Pa
 
   // Claimed skills: from the skills section, projects, experience and certifications.
   const skills: EvidenceMatch[] = [];
+  const learningSkills: EvidenceMatch[] = [];
   for (const e of skillEvidence) {
+    if (e.proficiency === 'learning') continue;
     if (!['skills', 'project', 'experience', 'certification'].includes(e.source) && found.length > 0) continue;
     if (!skills.some((s) => s.skill === e.skill)) skills.push({ skill: e.skill, evidence: e.evidence });
+  }
+
+  for (const e of skillEvidence) {
+    if (e.proficiency === 'learning' && ![...skills, ...learningSkills].some((s) => s.skill === e.skill)) learningSkills.push({ skill: e.skill, evidence: e.evidence });
   }
 
   return {
@@ -777,6 +836,7 @@ export function parseResumeText(rawText: string, options: ParseOptions = {}): Pa
     portfolioUrl: findPortfolio(text),
     education,
     skills,
+    learningSkills,
     skillsByCategory: skillScan.byCategory,
     skillEvidence: skillEvidence.slice(0, 300),
     experience: experienceEntries.map((x) => clip([x.title, x.company, x.duration].filter(Boolean).join(' · '))),
