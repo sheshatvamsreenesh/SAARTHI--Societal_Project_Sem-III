@@ -123,6 +123,21 @@ export function cleanText(html: string | undefined): string {
     .trim();
 }
 
+/** Like cleanText, but keeps the listing's paragraphs, line breaks and bullets. */
+export function cleanDescription(html: string | undefined): string {
+  return (html ?? '')
+    .replace(/\r\n?/g, '\n')
+    // A line break in the middle of a sentence is only wrapping, not structure.
+    .replace(/([^\n.:;!?>])\n(?=[a-z])/g, '$1 ')
+    .replace(/<li[^>]*>/gi, '\n• ')
+    .replace(/<br\s*\/?>|<\/(?:p|div|li|ul|ol|h[1-6]|tr)>/gi, '\n')
+    .split('\n')
+    .map((line) => cleanText(line))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 const ACCENTS = ['#0788F9', '#0B6BCB', '#0E7490', '#2563EB', '#1D4ED8', '#0369A1', '#4F46E5', '#0F766E'];
 
 function initials(company: string): string {
@@ -186,13 +201,13 @@ export function normaliseJoobleJob(job: JoobleJob, ctx: { fetchedAt: string; key
   const rawId = String(job.id ?? '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 40);
   if (!title || !rawId) return null;
   const company = cleanText(job.company) || 'Company not disclosed';
-  const summary = cleanText(job.snippet) || 'No description was provided in the listing. Open the original listing for full details.';
+  const summary = cleanDescription(job.snippet) || 'No description was provided in the listing. Open the original listing for full details.';
   const location = cleanText(job.location) || 'India';
   const category = detectCategory(title, summary);
   const salary = cleanText(job.salary);
   const updated = job.updated && !Number.isNaN(new Date(job.updated).getTime()) ? new Date(job.updated).toISOString() : undefined;
   const sourceName = cleanText(job.source) || 'Jooble';
-  const stated = listingRequirements(cleanText(job.snippet));
+  const stated = listingRequirements(cleanDescription(job.snippet));
 
   return {
     id: `jooble-${rawId}`,

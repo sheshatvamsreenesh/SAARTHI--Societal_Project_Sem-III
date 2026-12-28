@@ -20,6 +20,7 @@ import { usePremiumGate } from '../components/premium/PremiumGate';
 import { useSaarthiWorkspace } from '../context/SaarthiWorkspaceContext';
 import { SAMPLE_EXTRACTED_RESUME, SAMPLE_OPPORTUNITIES } from '../data/demoData';
 import { analyseEligibility, isCurrentEligibility, OVERALL_LABELS, summarise } from '../lib/eligibility/engine';
+import { assessmentReadiness } from '../lib/eligibility/threshold';
 import { EligibilityReport } from '../components/eligibility/EligibilityReport';
 import { ResumeDetails } from '../components/eligibility/ResumeDetails';
 import { withOpportunityContext } from '../lib/opportunities/catalog';
@@ -182,7 +183,6 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
     setAnalysisError('');
     setAnalysisLimited(false);
     runEligibilityCheck({
-      resumeId: realResume.id,
       opportunityId: selectedOpportunity.id,
       q: selectedOpportunity.searchKeywords,
       l: selectedOpportunity.searchLocation,
@@ -324,6 +324,14 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
   const assessmentPath = selectedOpportunity.assessmentModuleId
     ? `/dashboard/assessments?module=${selectedOpportunity.assessmentModuleId}&opp=${encodeURIComponent(selectedOpportunity.id)}`
     : '';
+  // Shown here for guidance; the server and the database apply the same rule before an attempt starts.
+  const readiness = realResult ? assessmentReadiness(realResult.requirements) : null;
+  const uncoveredSkills = (realResult?.requirements ?? []).filter(
+    (r) => r.category === 'skill' && r.level === 'mandatory' && r.assessmentTags?.length === 0
+  );
+  const detailsPath = withOpportunityContext(`/dashboard/opportunities/${selectedOpportunity.id}/`, selectedOpportunity);
+  // Older check of the same listing with a previous resume: shown as outdated until the new result arrives.
+  const outdatedResult = isAccount && !realResult ? account?.eligibility.find((e) => e.opportunityId === selectedOpportunity.id) ?? null : null;
   const clarifiedOverall = realResult ? summarise(realResult.requirements, realResult.clarifications).overall : null;
 
   return (
@@ -554,7 +562,7 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
                 Compare Resume Against Opportunity
               </label>
               <p className="text-xs text-[#65717D]">
-                Select any sample role to inspect mandatory and preferred requirement alignment.
+                Select a role to inspect mandatory and preferred requirement alignment.
               </p>
             </div>
             <select
@@ -659,7 +667,7 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
                   <StatusBadge
                     label={
                       eligibilityComparison.eligible
-                        ? 'Meets Baseline Eligibility'
+                        ? OVERALL_LABELS.eligible
                         : `Missing ${eligibilityComparison.missingMandatory.length} Mandatory`
                     }
                     tone={eligibilityComparison.eligible ? 'green' : 'amber'}
@@ -671,6 +679,13 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
 
               {realResume ? (
                 <>
+                  {outdatedResult && (
+                    <p className="text-xs text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg p-3" data-testid="outdated-result">
+                      <strong>Outdated:</strong> your earlier result for this role ({OVERALL_LABELS[outdatedResult.overall]}, {formatDateTime(outdatedResult.updatedAt)}) used a
+                      previous resume or older matching rules.{' '}
+                      {analysisState === 'error' ? 'It has not been recalculated.' : 'It is being recalculated with your latest resume.'}
+                    </p>
+                  )}
                   {analysisState === 'error' && (
                     <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-3.5 text-xs text-[#B91C1C] font-medium flex flex-wrap items-center justify-between gap-2">
                       <span>{analysisError}</span>
@@ -681,6 +696,15 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
                       )}
                     </div>
                   )}
+                  {realResult && (() => {
+                    const submitted = account?.applications.find((a) => a.opportunityId === selectedOpportunity.id && a.submittedAt);
+                    return submitted?.submission?.overall ? (
+                      <p className="text-xs text-[#4B5865] bg-[#F1F9FF] border border-[#D8ECFF] rounded-lg p-3">
+                        <strong>Current result</strong> for your latest resume. Your submitted application keeps its own result:{' '}
+                        {OVERALL_LABELS[submitted.submission.overall]} (checked {formatDateTime(submitted.submission.checkedAt)}).
+                      </p>
+                    ) : null;
+                  })()}
                   {realResult && clarifiedOverall && (
                     <EligibilityReport
                       requirements={realResult.requirements}
@@ -761,6 +785,30 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
                 </>
               )}
 
+              {readiness && (
+                <div
+                  id="assessment-readiness"
+                  data-testid="assessment-readiness"
+                  className={`rounded-lg border p-4 space-y-1.5 ${readiness.allowed ? 'bg-[#F0FDF4] border-[#BBF7D0]' : 'bg-[#FEF2F2] border-[#FECACA]'}`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-[#101820]">Skill assessment for this role</p>
+                    <StatusBadge label={readiness.allowed ? 'Open' : 'Not Eligible'} tone={readiness.allowed ? 'green' : 'red'} />
+                  </div>
+                  <p className="text-xs text-[#4B5865] leading-relaxed">{readiness.message}</p>
+                  {readiness.unmetQualifications.length > 0 && readiness.percentage !== null && (
+                    <p className="text-xs text-[#4B5865]">
+                      Skill match: {readiness.percentage}% · Qualification not met: {readiness.unmetQualifications.join('; ')}
+                    </p>
+                  )}
+                  {readiness.allowed && uncoveredSkills.length > 0 && (
+                    <p className="text-xs text-[#4B5865]">
+                      SAARTHI has no questions yet for {uncoveredSkills.map((r) => r.requirement).join(', ')}, so the assessment will not cover {uncoveredSkills.length === 1 ? 'it' : 'them'}.
+                    </p>
+                  )}
+                </div>
+              )}
+
               {/* Next Action */}
               <div className="pt-4 border-t border-[#E6EDF4] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <p className="text-xs text-[#65717D] leading-relaxed">
@@ -768,13 +816,13 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
                     ? clarifiedOverall === 'eligible'
                       ? 'Your resume shows evidence for every mandatory requirement. Verify your skills with the assessment next.'
                       : clarifiedOverall === 'needs_clarification'
-                      ? 'Check the original listing and add clarifications for the Unclear items, or take the assessment to benchmark your skills.'
+                      ? 'Check the original listing and add clarifications for the Unclear items. The assessment opens at an 80% skill match.'
                       : 'Strengthen the missing skills using Learning Resources, then upload your improved resume to check again.'
                     : eligibilityComparison.eligible && usingSampleResume
                     ? 'Your resume covers all mandatory requirements. Proceed to verify skills via assessment.'
                     : 'You can strengthen missing areas using Learning Resources or take the assessment to benchmark current proficiency.'}
                 </p>
-                <div className="flex items-center gap-2.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-2.5 sm:justify-end">
                   <Button
                     variant="outline"
                     size="sm"
@@ -782,10 +830,17 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
                   >
                     Learning Resources
                   </Button>
+                  {assessmentPath && (
+                    <Button variant="outline" size="sm" onClick={() => onNavigate(detailsPath)}>
+                      View Role &amp; Apply
+                    </Button>
+                  )}
                   {assessmentPath ? (
                     <Button
                       variant="primary"
                       size="sm"
+                      disabled={isAccount && !readiness?.allowed}
+                      aria-describedby="assessment-readiness"
                       onClick={() => onNavigate(assessmentPath)}
                     >
                       <ClipboardCheck className="w-4 h-4" aria-hidden="true" />
@@ -795,7 +850,7 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
                     <Button
                       variant="primary"
                       size="sm"
-                      onClick={() => onNavigate(withOpportunityContext(`/dashboard/opportunities/${selectedOpportunity.id}/`, selectedOpportunity))}
+                      onClick={() => onNavigate(detailsPath)}
                     >
                       <span>View Opportunity</span>
                     </Button>

@@ -20,7 +20,7 @@ function formatDate(iso: string | null | undefined): string {
   if (!iso) return '';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 }
 
 const TYPES: OpportunityType[] = ['Internship', 'Full-Time', 'Graduate Trainee', 'Apprenticeship'];
@@ -42,7 +42,12 @@ export function companyOpportunityToOpportunity(row: PublicCompanyOpportunity): 
     title: row.title,
     company: row.companyName,
     companyInitials: companyInitials(row.companyName),
-    companySector: row.companyIndustry || 'Verified employer',
+    companySector: row.companyIndustry || 'Not specified',
+    isDemo: row.isDemo === true,
+    minExperienceYears: row.minExperienceYears ?? undefined,
+    maxExperienceYears: row.maxExperienceYears ?? undefined,
+    openings: row.openings ?? undefined,
+    durationMonths: row.durationMonths ?? undefined,
     companyAccent: accentFor(row.companyName),
     type: (TYPES as string[]).includes(row.employmentType) ? (row.employmentType as OpportunityType) : 'Full-Time',
     category,
@@ -58,8 +63,8 @@ export function companyOpportunityToOpportunity(row: PublicCompanyOpportunity): 
     preferredSkills: row.preferredSkills ?? [],
     eligibilityCriteria: criteria,
     applicationInstructions: [
-      'Apply through SAARTHI: run your resume eligibility check for this role, then take the skill assessment if one is offered.',
-      'The employer sees your application, eligibility result and assessment score for this role only.',
+      'Check your resume against this role, then take the skill assessment if it is open to you.',
+      'Press Submit Application and confirm what is shared. Nothing is sent to the employer before that.',
     ],
     assessmentModuleId: assessmentModuleFor(row.title, category),
     source: 'company',

@@ -11,10 +11,11 @@ export default function DashboardApplicationsPage() {
   return (
     <ApplicationsPage
       applications={applications}
+      tracksSubmission={mode === 'account'}
       onNavigate={(path) => router.push(path)}
       subtitle={
         mode === 'account'
-          ? 'Track each application you started across opportunity selection, resume eligibility matching, skill assessment, and verification reporting.'
+          ? 'Your submitted applications, with the resume and result that were sent, the recruitment status and interview details. Unsubmitted ones are marked Not Submitted.'
           : undefined
       }
     />

@@ -3,12 +3,18 @@ import type {
   AccountWorkspaceSnapshot,
   AssessmentAttemptSummary,
   AssessmentModule,
+  EligibilityResult,
   LearningResource,
   ResumeFileDetails,
   ResumeRecord,
+  SkillProficiency,
   SkillVerificationEntry,
 } from '../../types/saarthi';
-import { OVERALL_LABELS } from '../eligibility/engine';
+import { MIN_QUESTIONS_PER_SKILL, assessmentTagsFor, skillPerformance, type SkillLevel } from '../assessment/policy';
+import { OVERALL_LABELS, isCurrentEligibility } from '../eligibility/engine';
+import { assessmentReadiness } from '../eligibility/threshold';
+import { skillEvidence } from '../skills/evidence';
+import { canonicalSkill, definitionFor } from '../skills/taxonomy';
 
 /** Pure helpers that turn a student's stored records into the existing view models. */
 
@@ -53,7 +59,9 @@ export function accountAssessments(snapshot: AccountWorkspaceSnapshot): Assessme
   const latest = latestAttemptByModule(snapshot.attempts);
   const counts = new Map<string, number>();
   for (const a of submitted(snapshot.attempts)) counts.set(a.moduleId, (counts.get(a.moduleId) ?? 0) + 1);
-  const appliedModules = new Set(snapshot.applications.map((a) => a.assessmentModuleId).filter(Boolean));
+  const appliedModules = new Set(
+    snapshot.applications.filter((a) => a.assessmentStatus !== 'Completed').map((a) => a.assessmentModuleId).filter(Boolean)
+  );
 
   return snapshot.modules.map((m) => {
     const last = latest.get(m.id);
@@ -66,13 +74,13 @@ export function accountAssessments(snapshot: AccountWorkspaceSnapshot): Assessme
       assessmentTypes: m.assessmentTypes,
       durationMinutes: m.durationMinutes,
       totalQuestions: m.questionsPerAttempt,
-      status: passed ? 'Completed' : last || appliedModules.has(m.id) ? 'Scheduled' : 'Available',
+      status: passed ? 'Completed' : last ? 'Retest Recommended' : appliedModules.has(m.id) ? 'Required' : 'Available',
       scheduledLabel: last
         ? passed
           ? `Latest score ${Math.round(last.percentage ?? 0)}% · ${attemptsLabel}`
-          : `Retest recommended · latest score ${Math.round(last.percentage ?? 0)}%`
+          : `Latest score ${Math.round(last.percentage ?? 0)}% · ${attemptsLabel}`
         : appliedModules.has(m.id)
-        ? 'Required for a tracked application'
+        ? 'Not taken yet · needed for a role you are applying to'
         : 'Open for practice & verification',
       instructions: m.instructions,
       questions: [],
@@ -80,47 +88,118 @@ export function accountAssessments(snapshot: AccountWorkspaceSnapshot): Assessme
   });
 }
 
-/** Per-skill verification from the latest attempt that covered each skill, plus resume-claimed skills not yet assessed. */
-export function accountSkillReport(snapshot: AccountWorkspaceSnapshot): SkillVerificationEntry[] {
-  const resume = snapshot.resumes[0];
-  const claimed = new Set((resume?.parsed.skills ?? []).map((s) => s.skill.toLowerCase()));
-  const entries = new Map<string, SkillVerificationEntry>();
-
-  for (const attempt of submitted(snapshot.attempts)) {
-    for (const [skill, result] of Object.entries(attempt.skillResults ?? {})) {
-      const key = skill.toLowerCase();
-      if (entries.has(key)) continue;
-      const level: SkillVerificationEntry['demonstrationLevel'] =
-        result.answered === 0 ? 'Not Assessed' : result.correct === result.total ? 'Demonstrated' : 'Needs Improvement';
-      entries.set(key, {
-        skill,
-        claimedInResume: claimed.has(key),
-        demonstrationLevel: level,
-        observedAccuracyLabel: `${result.correct}/${result.total} correct · ${formatDateTime(attempt.submittedAt)}`,
-        assessmentModule: attempt.moduleTitle,
-        notes:
-          level === 'Demonstrated'
-            ? 'All questions for this skill were answered correctly in the latest attempt.'
-            : level === 'Needs Improvement'
-            ? 'Review the explanations and learning resources, then retake the assessment.'
-            : 'Questions for this skill were not answered before submission.',
-      });
-    }
+/** What to do next for a skill, from its assessment level and the catalogue. */
+function recommendationFor(level: SkillLevel, skill: string, answered: number, correct: number, hasModule: string | null): string {
+  const resource = resourceForSkill(skill);
+  const study = resource ? `Study “${resource.title}” (${resource.provider})` : 'Revise the topic';
+  switch (level) {
+    case 'Demonstrated':
+      return 'Keep it current: use the skill in a project and show the result in your resume.';
+    case 'Needs Improvement':
+      return `Review the explanations for the ${answered - correct} incorrect answer${answered - correct === 1 ? '' : 's'}. ${study}, then retake the assessment.`;
+    case 'Limited Evidence':
+      return `Answer at least ${MIN_QUESTIONS_PER_SKILL - answered} more question${MIN_QUESTIONS_PER_SKILL - answered === 1 ? '' : 's'} on this skill: ${MIN_QUESTIONS_PER_SKILL} are needed for a reliable result.`;
+    default:
+      return hasModule ? `Take “${hasModule}” to verify this skill.` : 'SAARTHI has no questions for this skill yet. Show it through a project or certificate in your resume.';
   }
+}
 
-  for (const skill of resume?.parsed.skills ?? []) {
-    const key = skill.skill.toLowerCase();
-    if (entries.has(key)) continue;
-    entries.set(key, {
-      skill: skill.skill,
-      claimedInResume: true,
-      demonstrationLevel: 'Not Assessed',
-      observedAccuracyLabel: 'Listed in resume · not yet assessed',
-      assessmentModule: 'Not yet assessed',
-      notes: `Resume evidence: “${skill.evidence}”`,
+export function resourceForSkill(skill: string): LearningResource | undefined {
+  const names = new Set([canonicalSkill(skill), skill, ...assessmentTagsFor(skill)].map((n) => n.toLowerCase()));
+  return SAMPLE_LEARNING_RESOURCES.find((r) => r.targetSkills.some((t) => names.has(t.toLowerCase()) || names.has(canonicalSkill(t).toLowerCase())));
+}
+
+/**
+ * One row per skill: assessment results (see skillPerformance) plus the skills in
+ * the resume that have not been assessed. The dashboard, report page, Career
+ * Preparation Plan and PDF all read this list.
+ */
+export function accountSkillReport(snapshot: AccountWorkspaceSnapshot): SkillVerificationEntry[] {
+  const parsed = snapshot.resumes[0]?.parsed;
+  const entries = new Map<string, SkillVerificationEntry>();
+  const moduleFor = (skill: string) => {
+    const tags = assessmentTagsFor(skill).map((t) => t.toLowerCase());
+    return snapshot.modules.find((m) => m.skills.some((s) => tags.includes(s.toLowerCase())))?.title ?? null;
+  };
+
+  for (const p of skillPerformance(submitted(snapshot.attempts))) {
+    const evidence = skillEvidence(p.skill, parsed);
+    entries.set(p.skill.toLowerCase(), {
+      skill: p.skill,
+      claimedInResume: evidence.proficiency === 'claimed' || evidence.proficiency === 'demonstrated',
+      resumeEvidence: evidence.proficiency,
+      demonstrationLevel: p.level,
+      questionsAttempted: p.answered,
+      correctAnswers: p.correct,
+      observedAccuracyLabel: `${p.correct}/${p.answered} correct · ${formatDateTime(p.assessedAt)}`,
+      assessmentModule: p.moduleTitle,
+      recommendation: recommendationFor(p.level, p.skill, p.answered, p.correct, moduleFor(p.skill)),
+      notes:
+        p.level === 'Demonstrated'
+          ? `All ${p.answered} answered questions were correct.`
+          : p.level === 'Needs Improvement'
+          ? 'Review the explanations and learning resources, then retake the assessment.'
+          : p.level === 'Limited Evidence'
+          ? `Only ${p.answered} question${p.answered === 1 ? ' was' : 's were'} answered; at least ${MIN_QUESTIONS_PER_SKILL} are needed for a reliable result.`
+          : 'Questions for this skill were not answered before submission.',
     });
   }
+
+  const addUnassessed = (skill: string, evidence: string, proficiency: SkillProficiency) => {
+    // "HTML & CSS" results already cover the resume's "HTML5" and "CSS3" rows.
+    const covered = [skill, canonicalSkill(skill), ...(definitionFor(skill).name === skill ? assessmentTagsFor(skill).filter((t) => t.includes('&')) : [])];
+    if (covered.some((n) => entries.has(n.toLowerCase()))) return;
+    entries.set(skill.toLowerCase(), {
+      skill,
+      claimedInResume: proficiency !== 'learning',
+      resumeEvidence: proficiency,
+      demonstrationLevel: 'Not Assessed',
+      questionsAttempted: 0,
+      correctAnswers: 0,
+      observedAccuracyLabel: proficiency === 'learning' ? 'Being learned · not yet assessed' : 'Listed in resume · not yet assessed',
+      assessmentModule: 'Not yet assessed',
+      recommendation: recommendationFor('Not Assessed', skill, 0, 0, moduleFor(skill)),
+      notes: `Resume evidence: “${evidence}”`,
+    });
+  };
+  for (const s of parsed?.skills ?? []) addUnassessed(s.skill, s.evidence, skillEvidence(s.skill, parsed).proficiency ?? 'claimed');
+  for (const s of parsed?.learningSkills ?? []) addUnassessed(s.skill, s.evidence, 'learning');
   return Array.from(entries.values());
+}
+
+/** A stored result is current when it used the newest resume and the current matching rules. */
+export function isEligibilityOutdated(check: Pick<EligibilityResult, 'resumeId' | 'requirements'>, latestResumeId: string | undefined): boolean {
+  return !isCurrentEligibility(check.requirements) || Boolean(latestResumeId && check.resumeId !== latestResumeId);
+}
+
+/** The one result that counts per listing: the newest resume's, else the most recent. */
+export function latestChecks(snapshot: AccountWorkspaceSnapshot): EligibilityResult[] {
+  const latestResumeId = snapshot.resumes[0]?.id;
+  const map = new Map<string, EligibilityResult>();
+  const ordered = [...snapshot.eligibility].sort(
+    (a, b) => Number(b.resumeId === latestResumeId) - Number(a.resumeId === latestResumeId) || (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '')
+  );
+  for (const check of ordered) if (!map.has(check.opportunityId)) map.set(check.opportunityId, check);
+  return Array.from(map.values());
+}
+
+export interface AssessmentAccess {
+  allowed: boolean;
+  /** 'not_eligible': below the threshold or a qualification is unmet. 'check_needed': no current result yet. */
+  state: 'allowed' | 'not_eligible' | 'check_needed';
+  message: string;
+}
+
+/** Whether the role's assessment is open, from the current eligibility result. The server repeats this check. */
+export function assessmentAccess(snapshot: AccountWorkspaceSnapshot, opportunityId: string): AssessmentAccess {
+  const latestResumeId = snapshot.resumes[0]?.id;
+  if (!latestResumeId) return { allowed: false, state: 'check_needed', message: 'Upload your resume and check it against this role to open its assessment.' };
+  const check = latestChecks(snapshot).find((c) => c.opportunityId === opportunityId);
+  if (!check || isEligibilityOutdated(check, latestResumeId)) {
+    return { allowed: false, state: 'check_needed', message: 'Check your latest resume against this role to open its assessment.' };
+  }
+  const readiness = assessmentReadiness(check.requirements);
+  return { allowed: readiness.allowed, state: readiness.allowed ? 'allowed' : 'not_eligible', message: readiness.message };
 }
 
 export function accountResources(snapshot: AccountWorkspaceSnapshot): LearningResource[] {

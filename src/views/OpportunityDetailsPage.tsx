@@ -13,6 +13,7 @@ import {
   ClipboardCheck,
   ExternalLink,
   MapPin,
+  Send,
   ShieldAlert,
   ShieldCheck,
 } from 'lucide-react';
@@ -20,12 +21,21 @@ import { Button } from '../components/ui/Buttons';
 import { EmptyState } from '../components/ui/States';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { CYBERCRIME_RESOURCES, safeApplyReport } from '../lib/opportunities/safe-apply';
+import { isDemoListing } from '../lib/opportunities/catalog';
+import type { AssessmentAccess } from '../lib/workspace/derive';
+import { FormattedText } from '../components/ui/FormattedText';
 import { Opportunity } from '../types/saarthi';
 
 interface OpportunityDetailsPageProps {
   opportunity: Opportunity | undefined;
   onBack: () => void;
   onContinueToResume: (opportunityId: string) => void;
+  /** Opens the confirmation screen (signed-in students). Never submits by itself. */
+  onApply?: () => void;
+  /** Set once an application has been submitted. */
+  submittedLabel?: string | null;
+  /** Whether this role's assessment is open to the signed-in student. */
+  assessment?: AssessmentAccess | null;
   onStartAssessment: (moduleId: string) => void;
   insideDashboard?: boolean;
   isSaved?: boolean;
@@ -38,6 +48,9 @@ export const OpportunityDetailsPage: React.FC<OpportunityDetailsPageProps> = ({
   onBack,
   onContinueToResume,
   onStartAssessment,
+  onApply,
+  submittedLabel = null,
+  assessment = null,
   insideDashboard = false,
   isSaved = false,
   onToggleSave,
@@ -84,6 +97,8 @@ export const OpportunityDetailsPage: React.FC<OpportunityDetailsPageProps> = ({
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2.5">
               <StatusBadge label={opportunity.type} tone="blue" showIcon={false} />
+              {isDemoListing(opportunity) && <StatusBadge label="Demo" tone="amber" showIcon={false} />}
+              {opportunity.closed && <StatusBadge label="Closed" tone="red" showIcon={false} />}
               <span className="text-xs text-[#65717D]">{opportunity.postedLabel}</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold text-[#101820] tracking-tight">
@@ -120,18 +135,36 @@ export const OpportunityDetailsPage: React.FC<OpportunityDetailsPageProps> = ({
             size="lg"
             onClick={() => onContinueToResume(opportunity.id)}
           >
-            <span>Apply / Continue</span>
+            <span>Check Resume Eligibility</span>
             <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </Button>
+          {submittedLabel ? (
+            <StatusBadge label={submittedLabel} tone="green" />
+          ) : (
+            onApply &&
+            !opportunity.closed && (
+              <Button variant="secondary" size="md" onClick={onApply}>
+                <Send className="w-4 h-4" aria-hidden="true" />
+                <span>{isLive ? 'Mark as Applied' : 'Submit Application'}</span>
+              </Button>
+            )
+          )}
           {opportunity.assessmentModuleId && (
             <Button
               variant="outline"
               size="md"
+              disabled={Boolean(assessment && !assessment.allowed)}
+              aria-describedby={assessment && !assessment.allowed ? 'assessment-access' : undefined}
               onClick={() => onStartAssessment(opportunity.assessmentModuleId)}
             >
               <ClipboardCheck className="w-4 h-4 text-[#0788F9]" aria-hidden="true" />
-              <span>Preview Skill Assessment</span>
+              <span>{assessment?.allowed ? 'Take Skill Assessment' : 'Skill Assessment'}</span>
             </Button>
+          )}
+          {opportunity.assessmentModuleId && assessment && !assessment.allowed && (
+            <p id="assessment-access" className={`text-xs max-w-[240px] ${assessment.state === 'not_eligible' ? 'text-[#B91C1C]' : 'text-[#65717D]'}`}>
+              {assessment.message}
+            </p>
           )}
           {isLive && opportunity.originalUrl && (
             <a
@@ -168,13 +201,15 @@ export const OpportunityDetailsPage: React.FC<OpportunityDetailsPageProps> = ({
         <div className="lg:col-span-8 space-y-6">
           <section className="bg-white border border-[#E6EDF4] rounded-xl p-6 sm:p-7 space-y-4">
             <h2 className="text-lg font-semibold text-[#101820]">Role Description</h2>
-            <p className="text-sm sm:text-base text-[#65717D] leading-relaxed">
-              {opportunity.summary}
-            </p>
-            {isCompany && (
+            <FormattedText text={opportunity.summary} className="text-sm sm:text-base text-[#65717D] leading-relaxed" />
+            {opportunity.isDemo ? (
+              <p className="text-xs text-[#92400E]">
+                Demo listing: {opportunity.company} is an invented company used to demonstrate SAARTHI. It is not a real or verified employer.
+              </p>
+            ) : isCompany && (
               <p className="text-xs text-[#15803D]">
-                Posted directly on SAARTHI by {opportunity.company}, a company approved by SAARTHI. Apply here: the employer
-                sees your application, eligibility result and assessment score for this role only.
+                Posted directly on SAARTHI by {opportunity.company}, a company approved by SAARTHI. The employer receives your
+                details only after you press Submit Application and confirm what is shared.
               </p>
             )}
             {isLive && (
@@ -296,8 +331,18 @@ export const OpportunityDetailsPage: React.FC<OpportunityDetailsPageProps> = ({
                 <strong className="text-[#101820]">Sector:</strong> {opportunity.companySector}
               </p>
               <p>
-                <strong className="text-[#101820]">Track:</strong> {opportunity.stipendOrCtc}
+                <strong className="text-[#101820]">Stipend / Salary:</strong> {opportunity.stipendOrCtc || 'Not disclosed'}
               </p>
+              {opportunity.durationMonths && (
+                <p>
+                  <strong className="text-[#101820]">Duration:</strong> {opportunity.durationMonths} month{opportunity.durationMonths === 1 ? '' : 's'}
+                </p>
+              )}
+              {opportunity.openings && (
+                <p>
+                  <strong className="text-[#101820]">Openings:</strong> {opportunity.openings}
+                </p>
+              )}
             </div>
           </section>
 

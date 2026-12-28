@@ -14,6 +14,7 @@ export const RECRUITMENT_STATUSES = [
 export type RecruitmentStatus = (typeof RECRUITMENT_STATUSES)[number];
 
 export const EMPLOYMENT_TYPES = ['Internship', 'Full-Time', 'Graduate Trainee', 'Apprenticeship'] as const;
+export const PAY_PERIODS = ['per month', 'per year', 'per week', 'per hour', 'one-time'] as const;
 export const WORK_MODES = ['On-Site', 'Hybrid', 'Remote', 'Not Specified'] as const;
 
 export interface HrCompany {
@@ -62,6 +63,12 @@ export interface CompanyOpportunityRow {
   employment_type: string;
   stipend_or_ctc: string;
   application_deadline: string | null;
+  pay_amount: string;
+  pay_period: string;
+  min_experience_years: number | null;
+  max_experience_years: number | null;
+  openings: number | null;
+  duration_months: number | null;
   status: OpportunityStatus;
   published_at: string | null;
   created_at: string;
@@ -87,6 +94,12 @@ export interface PublicCompanyOpportunity {
   companyName: string;
   companyWebsite: string;
   companyIndustry: string;
+  /* Absent until the 20261228 migrations are applied. */
+  isDemo?: boolean;
+  minExperienceYears?: number | null;
+  maxExperienceYears?: number | null;
+  openings?: number | null;
+  durationMonths?: number | null;
 }
 
 export interface CandidateRow {
@@ -94,6 +107,8 @@ export interface CandidateRow {
   opportunityId: string;
   opportunityTitle: string;
   candidateName: string;
+  candidateEmail?: string;
+  institution?: string;
   appliedAt: string;
   applicationStage: string;
   eligibilityStatus: string;
@@ -105,8 +120,12 @@ export interface CandidateRow {
   assessmentScore: number | null;
   assessmentTotal: number | null;
   assessmentPercentage: number | null;
+  assessmentSubmittedAt?: string | null;
+  assessmentDurationSeconds?: number | null;
+  assessmentAttemptNumber?: number | null;
   recruitmentStatus: RecruitmentStatus;
   reviewUpdatedAt: string | null;
+  interviewAt?: string | null;
 }
 
 export interface CandidateDetail {
@@ -118,6 +137,7 @@ export interface CandidateDetail {
     eligibilityStatus: string;
     assessmentStatus: string;
     assessmentModuleId: string | null;
+    legacy?: boolean;
   };
   opportunity: {
     id: string;
@@ -127,6 +147,7 @@ export interface CandidateDetail {
     experience: string;
     qualification: string;
     status: OpportunityStatus;
+    applicationDeadline?: string | null;
   };
   candidate: {
     fullName: string;
@@ -165,6 +186,18 @@ export interface CandidateDetail {
     skillResults: Record<string, import('../../types/saarthi').AssessmentSkillResult> | null;
     autoSubmitted: boolean;
     submittedAt: string | null;
+    attemptId?: string;
+    startedAt?: string | null;
+    durationSeconds?: number | null;
+    attemptNumber?: number | null;
+    violationCount?: number | null;
   }[];
-  review: { status: RecruitmentStatus; notes: string; updatedAt: string | null };
+  review: {
+    status: RecruitmentStatus;
+    notes: string;
+    updatedAt: string | null;
+    interviewAt?: string | null;
+    interviewLink?: string;
+    interviewVenue?: string;
+  };
 }

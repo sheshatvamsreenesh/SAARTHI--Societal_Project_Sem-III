@@ -7,6 +7,8 @@ import type { Opportunity } from '../../types/saarthi';
  * "Backend Developer" gets the backend module, not the frontend one.
  */
 const MODULE_RULES: { module: string; title: RegExp }[] = [
+  { module: 'assess-hr-core', title: /\bhr\b|human resources?|recruit(?:er|ment|ing)|talent acquisition/i },
+  { module: 'assess-sales-core', title: /\bsales\b|business development|inside sales|account executive/i },
   { module: 'assess-ai-core', title: /machine learning|\bml\b|\bai\b|artificial intelligence|data scientist|deep learning|\bnlp\b|computer vision/i },
   { module: 'assess-data-core', title: /data analy|business intelligence|\bbi\b|power bi|analytics|\bmis\b|data engineer/i },
   { module: 'assess-uiux-core', title: /\bui\b|\bux\b|product design|user experience|visual design|interaction design/i },
@@ -14,7 +16,7 @@ const MODULE_RULES: { module: string; title: RegExp }[] = [
   { module: 'assess-backend-core', title: /back[\s-]?end|node|java\b|python developer|full[\s-]?stack|software (engineer|developer)|devops|\bapi\b|\.net|php|golang|programmer|developer/i },
   { module: 'assess-marketing-core', title: /marketing|\bseo\b|social media|content|brand|growth|digital/i },
   { module: 'assess-finance-core', title: /financ|account|audit|\btax|banking|investment|equity research|credit analyst|\bca\b/i },
-  { module: 'assess-business-core', title: /business analyst|operations|business|management trainee|consult|project coordinator|\bhr\b|sales/i },
+  { module: 'assess-business-core', title: /business analyst|operations|business|management trainee|consult|project coordinator/i },
 ];
 
 const CATEGORY_MODULE: Record<string, string> = {
@@ -53,6 +55,11 @@ export function findSampleOpportunity(id: string): Opportunity | undefined {
   return SAMPLE_OPPORTUNITIES.find((o) => o.id === id);
 }
 
+/** Built-in samples and listings of demo companies carry a visible Demo badge. */
+export function isDemoListing(o: Pick<Opportunity, 'source' | 'isDemo' | 'id'>): boolean {
+  return o.isDemo === true || o.source === 'sample' || (!o.source && o.id.startsWith('opp-'));
+}
+
 /** Opportunities posted by approved companies through the HR portal (company_opportunities). */
 export function isCompanyOpportunityId(id: string): boolean {
   return /^co-[a-f0-9]{32}$/.test(id);
@@ -82,6 +89,7 @@ export function withOpportunityContext(path: string, opportunity: Opportunity): 
 export function opportunitySnapshot(o: Opportunity): Opportunity {
   return {
     ...o,
+    closed: undefined,
     summary: o.summary.slice(0, 2000),
     responsibilities: o.responsibilities.slice(0, 12),
     mandatorySkills: o.mandatorySkills.slice(0, 20),

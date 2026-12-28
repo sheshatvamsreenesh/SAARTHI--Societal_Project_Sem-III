@@ -1,9 +1,12 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { planAccessFromProfile } from '../plans/access';
+import { isDemoListing } from '../opportunities/catalog';
 import { currentParse } from '../resume/parse';
 import type {
   AccountApplication,
+  ApplicationSubmission,
+  ApplicationUpdate,
   AccountModuleSummary,
   AccountWorkspaceSnapshot,
   AssessmentAttemptSummary,
@@ -96,7 +99,38 @@ function formatDate(iso: string): string {
   return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 }
 
-export function mapApplication(row: Row): AccountApplication {
+function mapSubmission(value: unknown): ApplicationSubmission | null {
+  if (!value || typeof value !== 'object') return null;
+  const s = value as { legacy?: unknown; resume?: Row | null; eligibility?: Row | null; assessments?: Row[] };
+  const attempt = Array.isArray(s.assessments) ? s.assessments[0] : undefined;
+  return {
+    legacy: s.legacy === true,
+    resumeFileName: s.resume ? str(s.resume.fileName) || null : null,
+    resumeUploadedAt: s.resume ? str(s.resume.uploadedAt) || null : null,
+    overall: s.eligibility ? (str(s.eligibility.overall) as EligibilityOverall) || null : null,
+    checkedAt: s.eligibility ? str(s.eligibility.checkedAt) || null : null,
+    assessment: attempt
+      ? { score: num(attempt.score) ?? 0, total: num(attempt.total) ?? 0, percentage: num(attempt.percentage) ?? 0, submittedAt: str(attempt.submittedAt) || null }
+      : null,
+  };
+}
+
+/** Rows of my_application_updates(), keyed by application id. */
+export function mapApplicationUpdates(data: unknown): Map<string, ApplicationUpdate> {
+  const map = new Map<string, ApplicationUpdate>();
+  for (const row of (Array.isArray(data) ? data : []) as Row[]) {
+    map.set(str(row.applicationId), {
+      status: str(row.status, 'Applied'),
+      updatedAt: str(row.updatedAt) || null,
+      interviewAt: str(row.interviewAt) || null,
+      interviewLink: str(row.interviewLink),
+      interviewVenue: str(row.interviewVenue),
+    });
+  }
+  return map;
+}
+
+export function mapApplication(row: Row, updates?: Map<string, ApplicationUpdate>): AccountApplication {
   const opportunity = (row.opportunity ?? {}) as Opportunity;
   return {
     id: str(row.id),
@@ -105,11 +139,17 @@ export function mapApplication(row: Row): AccountApplication {
     company: str(opportunity.company),
     location: str(opportunity.location),
     workMode: (opportunity.workMode ?? 'Not Specified') as StudentApplication['workMode'],
-    appliedDate: formatDate(str(row.created_at)),
+    appliedDate: formatDate(str(row.submitted_at) || str(row.created_at)),
     currentStage: str(row.stage, 'Opportunity Selected') as StudentApplication['currentStage'],
     eligibilityStatus: str(row.eligibility_status, 'Pending Resume') as StudentApplication['eligibilityStatus'],
     assessmentStatus: str(row.assessment_status, 'Not Started') as StudentApplication['assessmentStatus'],
     assessmentModuleId: typeof row.assessment_module_id === 'string' ? row.assessment_module_id : null,
+    moduleId: typeof row.assessment_module_id === 'string' ? row.assessment_module_id : null,
+    source: opportunity.source,
+    isDemo: opportunity.id ? isDemoListing(opportunity) : false,
+    submittedAt: str(row.submitted_at) || null,
+    submission: mapSubmission(row.submission),
+    recruitment: updates?.get(str(row.id)) ?? null,
     opportunity,
   };
 }
@@ -154,7 +194,7 @@ export async function loadAccountWorkspace(
   supabase: SupabaseClient,
   viewer: { userId: string; email: string; fullName: string }
 ): Promise<AccountWorkspaceSnapshot> {
-  const [profileRes, resumesRes, eligibilityRes, applicationsRes, savedRes, modulesRes, attemptsRes, learningRes] =
+  const [profileRes, resumesRes, eligibilityRes, applicationsRes, savedRes, modulesRes, attemptsRes, learningRes, updatesRes] =
     await Promise.all([
       supabase.from('profiles').select('*').eq('id', viewer.userId).maybeSingle(),
       supabase
@@ -172,12 +212,15 @@ export async function loadAccountWorkspace(
         .order('started_at', { ascending: false })
         .limit(100),
       supabase.from('learning_progress').select('resource_id, status'),
+      // Recruitment status and interview details. Missing before the migration is applied: shown as no update.
+      supabase.rpc('my_application_updates'),
     ]);
 
   const errors = [profileRes, resumesRes, eligibilityRes, applicationsRes, savedRes, modulesRes, attemptsRes, learningRes]
     .map((r) => r.error)
     .filter(Boolean);
 
+  const updates = mapApplicationUpdates(updatesRes.data);
   const modules = ((modulesRes.data ?? []) as Row[]).map(mapModule);
   const titles = new Map(modules.map((m) => [m.id, m.title]));
   const profileRow = (profileRes.data ?? null) as Row | null;
@@ -197,7 +240,7 @@ export async function loadAccountWorkspace(
     profile: mapProfile(profileRow, viewer.email, viewer.fullName),
     resumes: ((resumesRes.data ?? []) as Row[]).map(mapResume),
     eligibility: ((eligibilityRes.data ?? []) as Row[]).map(mapEligibility),
-    applications: ((applicationsRes.data ?? []) as Row[]).map(mapApplication),
+    applications: ((applicationsRes.data ?? []) as Row[]).map((row) => mapApplication(row, updates)),
     saved: ((savedRes.data ?? []) as Row[]).map(
       (row): SavedOpportunity => ({
         opportunityId: str(row.opportunity_id),

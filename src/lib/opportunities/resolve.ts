@@ -25,7 +25,8 @@ export async function resolveOpportunity(
   const sample = findSampleOpportunity(id);
   if (sample) return { ...sample, source: 'sample' };
 
-  if (isCompanyOpportunityId(id)) {
+  const isCompany = isCompanyOpportunityId(id);
+  if (isCompany) {
     const [published] = await loadPublishedCompanyOpportunities(id, supabase);
     if (published) return published;
     // Closed / expired: only students who already saved or applied can reopen it (their own snapshot).
@@ -35,7 +36,7 @@ export async function resolveOpportunity(
   if (supabase) {
     for (const table of ['saved_opportunities', 'applications', 'eligibility_checks'] as const) {
       const { data } = await supabase.from(table).select('opportunity').eq('opportunity_id', id).limit(1).maybeSingle();
-      if (data?.opportunity) return data.opportunity as Opportunity;
+      if (data?.opportunity) return isCompany ? { ...(data.opportunity as Opportunity), closed: true } : (data.opportunity as Opportunity);
     }
   }
 

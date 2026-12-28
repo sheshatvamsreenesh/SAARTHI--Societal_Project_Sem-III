@@ -5,17 +5,23 @@ import { ArrowRight, ClipboardCheck, FileBarChart2, FileSearch } from 'lucide-re
 import { Button } from '../components/ui/Buttons';
 import { EmptyState } from '../components/ui/States';
 import { StatusBadge } from '../components/ui/StatusBadge';
+import { eligibilityStatusLabel } from '../lib/eligibility/engine';
+import { formatDateTime } from '../lib/workspace/derive';
+import { RECRUITMENT_TONES } from '../components/hr/hrUi';
 import { StudentApplication } from '../types/saarthi';
 
 interface ApplicationsPageProps {
   applications: StudentApplication[];
   onNavigate: (path: string) => void;
   subtitle?: string;
+  /** Signed-in accounts: show whether each application was submitted. */
+  tracksSubmission?: boolean;
 }
 
 export const ApplicationsPage: React.FC<ApplicationsPageProps> = ({
   applications,
   onNavigate,
+  tracksSubmission = false,
   subtitle = 'Track each sample application across opportunity selection, resume eligibility matching, skill assessment, and verification reporting.',
 }) => {
   const stageSteps = [
@@ -45,8 +51,8 @@ export const ApplicationsPage: React.FC<ApplicationsPageProps> = ({
 
       {applications.length === 0 ? (
         <EmptyState
-          title="No applications started yet"
-          description="Browse opportunities and continue with a resume eligibility check to start tracking your career verification progress."
+          title="No applications yet"
+          description="Open an opportunity, check your resume against it and press Submit Application. Checking eligibility alone never submits an application."
           actionLabel="Explore Opportunities"
           onAction={() => onNavigate('/dashboard/opportunities')}
         />
@@ -54,6 +60,7 @@ export const ApplicationsPage: React.FC<ApplicationsPageProps> = ({
         <div className="space-y-4">
           {applications.map((app) => {
             const currentIndex = stageSteps.indexOf(app.currentStage);
+            const eligLabel = eligibilityStatusLabel(app.eligibilityStatus);
             const eligTone =
               app.eligibilityStatus === 'Meets Baseline Eligibility'
                 ? 'green'
@@ -63,6 +70,9 @@ export const ApplicationsPage: React.FC<ApplicationsPageProps> = ({
                 : app.eligibilityStatus === 'Not Eligible'
                 ? 'red'
                 : 'neutral';
+            const isExternal = app.source === 'jooble';
+            const submittedOn = app.submittedAt ? formatDateTime(app.submittedAt) : '';
+            const interview = app.recruitment?.status === 'Interview Scheduled' ? app.recruitment : null;
 
             return (
               <article
@@ -75,10 +85,17 @@ export const ApplicationsPage: React.FC<ApplicationsPageProps> = ({
                       <h2 className="text-lg font-semibold text-[#101820]">
                         {app.roleTitle}
                       </h2>
-                      <StatusBadge label={app.eligibilityStatus} tone={eligTone} />
+                      {tracksSubmission && (
+                        <StatusBadge
+                          label={app.submittedAt ? (isExternal ? 'Marked as Applied' : 'Submitted') : 'Not Submitted'}
+                          tone={app.submittedAt ? 'green' : 'neutral'}
+                        />
+                      )}
+                      {app.isDemo && <StatusBadge label="Demo" tone="amber" showIcon={false} />}
+                      <StatusBadge label={app.submittedAt ? `Submitted result: ${eligLabel}` : eligLabel} tone={eligTone} />
                     </div>
                     <p className="text-sm text-[#65717D]">
-                      {app.company} · {app.location} · {app.workMode} · {app.appliedDate}
+                      {app.company} · {app.location} · {app.workMode} · {app.submittedAt ? '' : tracksSubmission ? 'Started ' : ''}{app.appliedDate}
                     </p>
                   </div>
 
@@ -89,13 +106,25 @@ export const ApplicationsPage: React.FC<ApplicationsPageProps> = ({
                       onClick={() => onNavigate(`/dashboard/resume?opp=${app.opportunityId}`)}
                     >
                       <FileSearch className="w-4 h-4 text-[#0788F9]" aria-hidden="true" />
-                      <span>Resume Match</span>
+                      <span>{app.submittedAt ? 'Current Resume Match' : 'Resume Match'}</span>
                     </Button>
+                    {tracksSubmission && !app.submittedAt && (
+                      <Button variant="primary" size="sm" onClick={() => onNavigate(`/dashboard/opportunities/${app.opportunityId}/`)}>
+                        <span>Review &amp; Submit</span>
+                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                      </Button>
+                    )}
                     {app.assessmentStatus !== 'Completed' ? (
                       <Button
-                        variant="primary"
+                        variant={tracksSubmission && !app.submittedAt ? 'secondary' : 'primary'}
                         size="sm"
-                        onClick={() => onNavigate('/dashboard/assessments')}
+                        onClick={() =>
+                          onNavigate(
+                            app.moduleId
+                              ? `/dashboard/assessments?module=${app.moduleId}&opp=${encodeURIComponent(app.opportunityId)}`
+                              : '/dashboard/assessments'
+                          )
+                        }
                       >
                         <ClipboardCheck className="w-4 h-4" aria-hidden="true" />
                         <span>Take Assessment</span>
@@ -112,6 +141,46 @@ export const ApplicationsPage: React.FC<ApplicationsPageProps> = ({
                     )}
                   </div>
                 </div>
+
+                {app.submittedAt && (
+                  <div className="rounded-lg border border-[#E6EDF4] bg-[#F8FBFF] p-4 space-y-2 text-xs text-[#4B5865]">
+                    {app.submission?.legacy ? (
+                      <p>Recorded on {submittedOn}, before SAARTHI asked for a separate Submit step. The employer sees the details stored at that time.</p>
+                    ) : isExternal ? (
+                      <p>You marked this role as applied on {submittedOn}. SAARTHI did not send anything; follow up on the original site.</p>
+                    ) : (
+                      <p>
+                        Submitted on {submittedOn}
+                        {app.submission?.resumeFileName ? ` with ${app.submission.resumeFileName}` : ''}
+                        {app.submission?.assessment
+                          ? ` · assessment ${app.submission.assessment.score}/${app.submission.assessment.total} (${Math.round(app.submission.assessment.percentage)}%)`
+                          : ' · no assessment result yet'}
+                        . A newer resume does not change this record.
+                      </p>
+                    )}
+                    {app.recruitment && (
+                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E6EDF4]" data-testid="recruitment-status">
+                        <span className="font-semibold text-[#101820]">Recruitment status</span>
+                        <StatusBadge label={app.recruitment.status} tone={RECRUITMENT_TONES[app.recruitment.status] ?? 'neutral'} showIcon={false} />
+                        {app.recruitment.updatedAt && <span>Updated {formatDateTime(app.recruitment.updatedAt)}</span>}
+                      </div>
+                    )}
+                    {interview && (
+                      <div className="rounded-lg border border-[#FDE68A] bg-[#FFFBEB] p-3 text-[#101820] space-y-1" data-testid="interview-details">
+                        <p className="font-semibold">Interview: {interview.interviewAt ? `${formatDateTime(interview.interviewAt)} IST` : 'time to be confirmed'}</p>
+                        {/^https?:\/\//i.test(interview.interviewLink) && (
+                          <p className="break-all">
+                            Meeting link:{' '}
+                            <a href={interview.interviewLink} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#0788F9] hover:text-[#0572D4]">
+                              {interview.interviewLink}
+                            </a>
+                          </p>
+                        )}
+                        {interview.interviewVenue && <p>Venue: {interview.interviewVenue}</p>}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* 5-Stage Progress Bar */}
                 <div className="pt-2 border-t border-[#E6EDF4]">

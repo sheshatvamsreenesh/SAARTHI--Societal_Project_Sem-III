@@ -31,7 +31,7 @@ export const SAMPLE_OPPORTUNITIES: Opportunity[] = [
     tabGroup: 'recent',
     postedLabel: 'Sample Listing · 2 days ago',
     deadlineLabel: '30 Dec 2026',
-    stipendOrCtc: 'Sample Stipend Range',
+    stipendOrCtc: 'Not disclosed (sample listing)',
     summary:
       'Assist the product engineering team in building accessible, responsive web interfaces using React and TypeScript while collaborating with UI/UX designers.',
     responsibilities: [
@@ -68,7 +68,7 @@ export const SAMPLE_OPPORTUNITIES: Opportunity[] = [
     tabGroup: 'recent',
     postedLabel: 'Sample Listing · 3 days ago',
     deadlineLabel: '08 Jan 2027',
-    stipendOrCtc: 'Entry-Level Role',
+    stipendOrCtc: 'Not disclosed (sample listing)',
     summary:
       'Analyze structured operational datasets, build clear summary reports, and support data quality checks across client engagements.',
     responsibilities: [
@@ -103,7 +103,7 @@ export const SAMPLE_OPPORTUNITIES: Opportunity[] = [
     tabGroup: 'recent',
     postedLabel: 'Sample Listing · 4 days ago',
     deadlineLabel: '12 Jan 2027',
-    stipendOrCtc: 'Trainee Program',
+    stipendOrCtc: 'Not disclosed (sample listing)',
     summary:
       'Design intuitive user flows, wireframes, and high-clarity web interfaces for education and enterprise SaaS products.',
     responsibilities: [
@@ -137,7 +137,7 @@ export const SAMPLE_OPPORTUNITIES: Opportunity[] = [
     tabGroup: 'recent',
     postedLabel: 'Sample Listing · 5 days ago',
     deadlineLabel: '15 Jan 2027',
-    stipendOrCtc: 'Graduate Engineer Role',
+    stipendOrCtc: 'Not disclosed (sample listing)',
     summary:
       'Build reliable API endpoints, manage relational schemas, and write maintainable server-side business logic.',
     responsibilities: [
@@ -171,7 +171,7 @@ export const SAMPLE_OPPORTUNITIES: Opportunity[] = [
     tabGroup: 'featured',
     postedLabel: 'Sample Listing · Featured',
     deadlineLabel: '20 Jan 2027',
-    stipendOrCtc: 'Structured Analyst Track',
+    stipendOrCtc: 'Not disclosed (sample listing)',
     summary:
       'Support process mapping, requirement documentation, and operational reporting for cross-functional delivery teams.',
     responsibilities: [
@@ -205,7 +205,7 @@ export const SAMPLE_OPPORTUNITIES: Opportunity[] = [
     tabGroup: 'featured',
     postedLabel: 'Sample Listing · Featured',
     deadlineLabel: '22 Jan 2027',
-    stipendOrCtc: 'Research Internship',
+    stipendOrCtc: 'Not disclosed (sample listing)',
     summary:
       'Work alongside applied scientists on text classification, evaluation pipelines, and structured NLP benchmarking.',
     responsibilities: [
@@ -238,7 +238,7 @@ export const SAMPLE_OPPORTUNITIES: Opportunity[] = [
     tabGroup: 'featured',
     postedLabel: 'Sample Listing · Featured',
     deadlineLabel: '25 Jan 2027',
-    stipendOrCtc: 'Associate Track',
+    stipendOrCtc: 'Not disclosed (sample listing)',
     summary:
       'Plan content calendars, track organic search performance, and coordinate campaign landing page experiments.',
     responsibilities: [
@@ -271,7 +271,7 @@ export const SAMPLE_OPPORTUNITIES: Opportunity[] = [
     tabGroup: 'featured',
     postedLabel: 'Sample Listing · Featured',
     deadlineLabel: '28 Jan 2027',
-    stipendOrCtc: '12-Month Apprenticeship',
+    stipendOrCtc: 'Not disclosed (sample listing)',
     summary:
       'Assist senior analysts with financial statement modeling, industry benchmarking, and quarterly sector briefs.',
     responsibilities: [
@@ -487,7 +487,7 @@ export const SAMPLE_ASSESSMENTS: AssessmentModule[] = [
     assessmentTypes: ['Technical MCQ', 'Scenario-Based', 'Core Concept'],
     durationMinutes: 15,
     totalQuestions: 5,
-    status: 'Scheduled',
+    status: 'Required',
     scheduledLabel: 'Recommended for Junior Frontend Engineer',
     instructions: [
       'This demonstration module contains 5 structured questions across Technical MCQs, Scenario-Based reasoning, and Core Concepts.',

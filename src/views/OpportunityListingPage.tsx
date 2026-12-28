@@ -6,6 +6,14 @@ import { OpportunityCard } from '../components/OpportunityCard';
 import { Button } from '../components/ui/Buttons';
 import { CardSkeleton, EmptyState } from '../components/ui/States';
 import { OPPORTUNITY_CATEGORIES, SAMPLE_OPPORTUNITIES } from '../data/demoData';
+import {
+  EXPERIENCE_LEVELS,
+  locationKeys,
+  matchesExperience,
+  matchesSearch,
+  skillKeys,
+  type ExperienceLevel,
+} from '../lib/opportunities/filters';
 import type { Opportunity } from '../types/saarthi';
 
 interface OpportunityListingPageProps {
@@ -44,6 +52,7 @@ export const OpportunityListingPage: React.FC<OpportunityListingPageProps> = ({
   const [typeFilter, setTypeFilter] = useState('All');
   const [workModeFilter, setWorkModeFilter] = useState('All');
   const [skillFilter, setSkillFilter] = useState('All');
+  const [experienceFilter, setExperienceFilter] = useState<ExperienceLevel>('entry');
   const [isLoading, setIsLoading] = useState(false);
   const [liveFeed, setLiveFeed] = useState<LiveFeedState>({
     status: 'loading',
@@ -87,18 +96,36 @@ export const OpportunityListingPage: React.FC<OpportunityListingPageProps> = ({
 
   // Opportunities posted on SAARTHI by approved companies (HR portal). Shown first and labelled separately.
   const [companyListings, setCompanyListings] = useState<Opportunity[]>([]);
+  const [companyStatus, setCompanyStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
+  const [companyReload, setCompanyReload] = useState(0);
   useEffect(() => {
     let cancelled = false;
+    setCompanyStatus('loading');
     fetch('/api/opportunities/company/', { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : { opportunities: [] }))
-      .then((data: { opportunities?: Opportunity[] }) => {
-        if (!cancelled && Array.isArray(data.opportunities)) setCompanyListings(data.opportunities);
+      .then((r) => {
+        if (!r.ok) throw new Error('Request failed');
+        return r.json();
       })
-      .catch(() => undefined);
+      .then((data: { opportunities?: Opportunity[] }) => {
+        if (cancelled) return;
+        if (Array.isArray(data.opportunities)) setCompanyListings(data.opportunities);
+        setCompanyStatus('loaded');
+      })
+      .catch(() => {
+        if (!cancelled) setCompanyStatus('error');
+      });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [companyReload]);
+
+  const listingsLoading = liveFeed.status === 'loading' || companyStatus === 'loading';
+  const liveFailed = liveFeed.status === 'unavailable' || liveFeed.status === 'quota_protected';
+  const loadFailed = !listingsLoading && (liveFailed || companyStatus === 'error');
+  const retry = () => {
+    if (liveFailed) void loadLiveListings(search);
+    if (companyStatus === 'error') setCompanyReload((n) => n + 1);
+  };
 
   const allOpportunities = useMemo(
     () => [...companyListings, ...liveFeed.opportunities, ...SAMPLE_WITH_SOURCE],
@@ -116,47 +143,34 @@ export const OpportunityListingPage: React.FC<OpportunityListingPageProps> = ({
   }, [initialCategory]);
 
   const uniqueLocations = useMemo(
-    () => ['All', ...Array.from(new Set(allOpportunities.map((o) => o.location)))],
+    () => ['All', ...Array.from(new Set(allOpportunities.flatMap((o) => locationKeys(o.location)))).sort()],
     [allOpportunities]
   );
 
   const uniqueSkills = useMemo(() => {
-    const all = allOpportunities.flatMap((o) => [...o.mandatorySkills, ...o.preferredSkills]);
-    return ['All', ...Array.from(new Set(all)).sort()];
+    return ['All', ...Array.from(new Set(allOpportunities.flatMap(skillKeys))).sort()];
   }, [allOpportunities]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return allOpportunities.filter((opp) => {
       if (categoryFilter !== 'All' && opp.category !== categoryFilter) return false;
-      if (locationFilter !== 'All' && opp.location !== locationFilter) return false;
+      if (locationFilter !== 'All' && !locationKeys(opp.location).includes(locationFilter)) return false;
       if (typeFilter !== 'All' && opp.type !== typeFilter) return false;
       if (workModeFilter !== 'All' && opp.workMode !== workModeFilter) return false;
-      if (
-        skillFilter !== 'All' &&
-        !opp.mandatorySkills.includes(skillFilter) &&
-        !opp.preferredSkills.includes(skillFilter)
-      ) {
-        return false;
-      }
+      if (!matchesExperience(opp, experienceFilter)) return false;
+      if (skillFilter !== 'All' && !skillKeys(opp).includes(skillFilter)) return false;
       // Live results already matched the server-side keyword search.
-      if (q && !(opp.source === 'jooble' && liveFeed.keywords.toLowerCase() === q)) {
-        const haystack = [
-          opp.source === 'jooble' || opp.source === 'company' ? opp.summary : '',
-          opp.title,
-          opp.company,
-          opp.category,
-          opp.location,
-          ...opp.mandatorySkills,
-          ...opp.preferredSkills,
-        ]
-          .join(' ')
-          .toLowerCase();
-        if (!haystack.includes(q)) return false;
-      }
+      if (q && !(opp.source === 'jooble' && liveFeed.keywords.toLowerCase() === q) && !matchesSearch(opp, q)) return false;
       return true;
     });
-  }, [allOpportunities, liveFeed.keywords, search, categoryFilter, locationFilter, typeFilter, workModeFilter, skillFilter]);
+  }, [allOpportunities, liveFeed.keywords, search, categoryFilter, locationFilter, typeFilter, workModeFilter, skillFilter, experienceFilter]);
+
+  // The empty state offers every listing; Reset returns to the default (entry-level) view.
+  const clearFilters = () => {
+    resetFilters();
+    setExperienceFilter('any');
+  };
 
   const resetFilters = () => {
     setIsLoading(true);
@@ -166,6 +180,7 @@ export const OpportunityListingPage: React.FC<OpportunityListingPageProps> = ({
     setTypeFilter('All');
     setWorkModeFilter('All');
     setSkillFilter('All');
+    setExperienceFilter('entry');
     window.setTimeout(() => setIsLoading(false), 220);
   };
 
@@ -198,8 +213,6 @@ export const OpportunityListingPage: React.FC<OpportunityListingPageProps> = ({
             <div aria-live="polite">Checking for live listings…</div>
           ) : liveCount > 0 && liveFeed.fetchedAt ? (
             <div aria-live="polite">Jooble listings last refreshed {formatRefreshed(liveFeed.fetchedAt)}</div>
-          ) : liveFeed.message && liveFeed.status !== 'not_configured' ? (
-            <div aria-live="polite">{liveFeed.message}</div>
           ) : null}
         </div>
       </div>
@@ -264,7 +277,7 @@ export const OpportunityListingPage: React.FC<OpportunityListingPageProps> = ({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-3 items-center pt-1">
-          <div className="md:col-span-3">
+          <div className="md:col-span-4">
             <select
               aria-label="Filter by opportunity type"
               value={typeFilter}
@@ -279,7 +292,7 @@ export const OpportunityListingPage: React.FC<OpportunityListingPageProps> = ({
             </select>
           </div>
 
-          <div className="md:col-span-3">
+          <div className="md:col-span-4">
             <select
               aria-label="Filter by work mode"
               value={workModeFilter}
@@ -294,6 +307,21 @@ export const OpportunityListingPage: React.FC<OpportunityListingPageProps> = ({
           </div>
 
           <div className="md:col-span-4">
+            <select
+              aria-label="Filter by experience level"
+              value={experienceFilter}
+              onChange={(e) => setExperienceFilter(e.target.value as ExperienceLevel)}
+              className="w-full bg-white border border-[#E6EDF4] focus:border-[#0788F9] rounded-lg px-3 py-2 text-xs sm:text-sm text-[#101820] focus:outline-none"
+            >
+              {EXPERIENCE_LEVELS.map((level) => (
+                <option key={level.id} value={level.id}>
+                  {level.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="md:col-span-10">
             <select
               aria-label="Filter by skill"
               value={skillFilter}
@@ -323,17 +351,34 @@ export const OpportunityListingPage: React.FC<OpportunityListingPageProps> = ({
         </div>
       </section>
 
+      {/* A failed load is reported as such, never as "no results". */}
+      {loadFailed && (
+        <div role="alert" className="bg-[#FFFBEB] border border-[#FDE68A] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-[#92400E]">
+          <span>
+            {[liveFailed ? liveFeed.message : '', companyStatus === 'error' ? 'Roles posted on SAARTHI could not be loaded.' : ''].filter(Boolean).join(' ')}
+          </span>
+          {(liveFeed.status !== 'quota_protected' || companyStatus === 'error') && (
+            <Button size="sm" variant="outline" onClick={retry}>Try Again</Button>
+          )}
+        </div>
+      )}
+
       {/* Results Area */}
-      {isLoading ? (
-        <CardSkeleton count={4} />
-      ) : filtered.length === 0 ? (
+      {(isLoading || listingsLoading) && (
+        <div role="status" aria-label="Loading live listings">
+          <CardSkeleton count={4} />
+        </div>
+      )}
+      {isLoading || (listingsLoading && filtered.length === 0) ? null : filtered.length === 0 ? (
+        !loadFailed && (
         <EmptyState
           icon={<Filter className="w-6 h-6" />}
           title="No matching opportunities found"
-          description="Try broadening your search keywords or clearing one or more active location, work mode, or skill filters."
+          description="Try broadening your search keywords or clearing one or more active experience, location, work mode, or skill filters."
           actionLabel="Clear All Filters"
-          onAction={resetFilters}
+          onAction={clearFilters}
         />
+        )
       ) : (
         <div
           className={`grid grid-cols-1 sm:grid-cols-2 ${

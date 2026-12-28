@@ -2,7 +2,9 @@
 
 import React from 'react';
 import { ArrowRight, MapPin } from 'lucide-react';
+import { isDemoListing } from '../lib/opportunities/catalog';
 import { Opportunity } from '../types/saarthi';
+import { StatusBadge } from './ui/StatusBadge';
 
 interface OpportunityCardProps {
   opportunity: Opportunity;
@@ -26,8 +28,11 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
           >
             {opportunity.companyInitials}
           </div>
+          <span className="flex flex-wrap justify-end gap-1.5">
+          {isDemoListing(opportunity) && <StatusBadge label="Demo" tone="amber" showIcon={false} />}
           <span className="inline-block px-2.5 py-1 text-xs font-medium text-[#0788F9] bg-[#F1F9FF] border border-[#D8ECFF] rounded whitespace-nowrap shrink-0">
             {opportunity.type}
+          </span>
           </span>
         </div>
 
@@ -45,7 +50,7 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
           </span>
         </div>
 
-        {opportunity.source === 'company' && (
+        {opportunity.source === 'company' && !opportunity.isDemo && (
           <p className="text-[11px] font-medium text-[#15803D] -mt-2 mb-4 truncate">
             Posted on SAARTHI by an approved employer
           </p>
