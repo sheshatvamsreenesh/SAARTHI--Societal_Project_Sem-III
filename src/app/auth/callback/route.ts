@@ -1,6 +1,7 @@
 import type { EmailOtpType } from '@supabase/supabase-js';
 import { NextResponse, type NextRequest } from 'next/server';
 import { safeNextPath } from '../../../lib/auth/redirects';
+import { landingPath, readAccountRole } from '../../../lib/auth/role';
 import { createSupabaseServerClient } from '../../../lib/supabase/server';
 
 const EMAIL_OTP_TYPES: EmailOtpType[] = ['signup', 'invite', 'magiclink', 'recovery', 'email_change', 'email'];
@@ -19,13 +20,16 @@ export async function GET(request: NextRequest) {
 
   const supabase = await createSupabaseServerClient();
   if (supabase) {
+    // Password resets go to the form first; other links open the account's own area.
+    const target = async (accountType: unknown) =>
+      isRecovery || next.startsWith('/hr/verification-pending') ? next : landingPath(await readAccountRole(supabase, accountType), next);
     try {
       if (code) {
-        const { error } = await supabase.auth.exchangeCodeForSession(code);
-        if (!error) return NextResponse.redirect(new URL(next, request.url));
+        const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+        if (!error) return NextResponse.redirect(new URL(await target(data.user?.user_metadata?.account_type), request.url));
       } else if (tokenHash && typeParam && EMAIL_OTP_TYPES.includes(typeParam)) {
-        const { error } = await supabase.auth.verifyOtp({ type: typeParam, token_hash: tokenHash });
-        if (!error) return NextResponse.redirect(new URL(next, request.url));
+        const { data, error } = await supabase.auth.verifyOtp({ type: typeParam, token_hash: tokenHash });
+        if (!error) return NextResponse.redirect(new URL(await target(data.user?.user_metadata?.account_type), request.url));
       }
     } catch {
       // Fall through to the friendly error redirect below.

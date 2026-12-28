@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { assertReadableText, extractPdfText, looksLikePdf, MAX_RESUME_BYTES, ResumeExtractionError } from '../../../lib/resume/extract';
 import { normaliseResumeText, parseResumeText } from '../../../lib/resume/parse';
 import { mapResume } from '../../../lib/workspace/account-data';
-import { getAccountSession } from '../../../lib/workspace/session';
+import { getStudentSession } from '../../../lib/workspace/session';
 
 export const runtime = 'nodejs';
 
@@ -22,7 +22,7 @@ function safeFileName(name: string): string {
  * parsed fields are saved.
  */
 export async function POST(request: NextRequest) {
-  const session = await getAccountSession();
+  const session = await getStudentSession();
   if (!session) return fail(401, 'Please log in to upload a resume.');
 
   const declaredLength = Number(request.headers.get('content-length') || 0);

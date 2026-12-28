@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { Briefcase, Building2, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X } from 'lucide-react';
 import { BrandLogo } from '../BrandLogo';
 import { signOut } from '../../app/auth/actions';
+import { StatusBadge } from '../ui/StatusBadge';
 
 const NAV = [
   { label: 'Overview', path: '/hr/dashboard', icon: LayoutDashboard },
@@ -18,7 +19,6 @@ const TITLES: [string, string][] = [
   ['/hr/candidates/', 'Candidates'],
   ['/hr/opportunities', 'Opportunities'],
   ['/hr/company-profile', 'Company Profile'],
-  ['/hr/admin', 'Company Approvals'],
   ['/hr/dashboard', 'Recruitment Overview'],
 ];
 
@@ -26,14 +26,13 @@ const TITLES: [string, string][] = [
 export const HrShell: React.FC<{
   companyName: string;
   recruiterName: string;
-  isAdmin: boolean;
+  isDemo?: boolean;
   children: React.ReactNode;
-}> = ({ companyName, recruiterName, isAdmin, children }) => {
+}> = ({ companyName, recruiterName, isDemo = false, children }) => {
   const pathname = usePathname() ?? '';
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const title = TITLES.find(([p]) => pathname.startsWith(p))?.[1] ?? 'HR Portal';
-  const links = isAdmin ? [...NAV, { label: 'Company Approvals', path: '/hr/admin', icon: ShieldCheck }] : NAV;
 
   const logout = async () => {
     setSigningOut(true);
@@ -59,7 +58,7 @@ export const HrShell: React.FC<{
         <p className="text-sm font-semibold text-[#101820] truncate" title={companyName}>{companyName}</p>
       </div>
       <nav className="flex-1 px-3 py-5 space-y-1 overflow-y-auto" aria-label="HR portal navigation">
-        {links.map(({ label, path, icon: Icon }) => {
+        {NAV.map(({ label, path, icon: Icon }) => {
           const active = pathname === path || pathname.startsWith(`${path}/`);
           return (
             <Link
@@ -111,9 +110,13 @@ export const HrShell: React.FC<{
             </div>
           </div>
           <div className="flex items-center gap-3 shrink-0">
-            <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded border bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]">
-              <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" /> Approved company
-            </span>
+            {isDemo ? (
+              <StatusBadge label="Demo company" tone="amber" showIcon={false} />
+            ) : (
+              <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded border bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]">
+                <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" /> Approved company
+              </span>
+            )}
             <span className="w-9 h-9 rounded-full bg-[#0788F9] text-white text-xs font-semibold flex items-center justify-center" title={recruiterName} aria-hidden="true">
               {(recruiterName || 'HR').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}
             </span>

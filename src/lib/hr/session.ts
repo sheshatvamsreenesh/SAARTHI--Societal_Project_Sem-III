@@ -16,7 +16,7 @@ export type HrState =
 
 /** Maps a database exception raised by the HR functions to its code. */
 export function hrErrorCode(error: { message?: string } | null | undefined): string {
-  const match = /(NOT_AUTHENTICATED|NOT_HR_ACCOUNT|EMAIL_NOT_VERIFIED|PUBLIC_EMAIL_DOMAIN|INVALID_COMPANY_DETAILS|HR_NOT_APPROVED|APPLICATION_NOT_FOUND|INVALID_STATUS|NOT_COMPANY_OWNER|INVALID_COMPANY_STATUS|NOT_ADMIN|INVALID_DECISION|COMPANY_NOT_FOUND|RECRUITER_NOT_FOUND)/.exec(
+  const match = /(NOT_AUTHENTICATED|NOT_HR_ACCOUNT|EMAIL_NOT_VERIFIED|PUBLIC_EMAIL_DOMAIN|INVALID_COMPANY_DETAILS|HR_NOT_APPROVED|APPLICATION_NOT_FOUND|INVALID_STATUS|NOT_COMPANY_OWNER|INVALID_COMPANY_STATUS|NOT_ADMIN|INVALID_DECISION|SELF_REVIEW_FORBIDDEN|INTERVIEW_DETAILS_REQUIRED|INTERVIEW_LINK_INVALID|INTERVIEW_IN_PAST|COMPANY_NOT_FOUND|RECRUITER_NOT_FOUND)/.exec(
     error?.message ?? ''
   );
   return match?.[1] ?? 'UNKNOWN';
@@ -53,6 +53,11 @@ export async function getHrState(): Promise<HrState> {
 export async function requireApprovedHr() {
   const state = await getHrState();
   if (state.kind === 'signed_out') redirect('/hr/login/');
+  if (state.kind === 'not_hr') {
+    const session = await getAccountSession();
+    const { data: isAdmin } = session ? await session.supabase.rpc('is_platform_admin') : { data: false };
+    if (isAdmin === true) redirect('/hr/admin/');
+  }
   if (state.kind !== 'account' || !state.status.approved) redirect('/hr/verification-pending/');
   return state;
 }

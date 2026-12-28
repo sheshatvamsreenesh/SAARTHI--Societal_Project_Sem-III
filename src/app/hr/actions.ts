@@ -4,6 +4,8 @@ import { headers } from 'next/headers';
 import { getHrState, hrErrorCode } from '../../lib/hr/session';
 import { domainsMatch, isPlausibleDomain, isPublicEmailDomain, normalizeDomain } from '../../lib/hr/domain';
 import { EMPLOYMENT_TYPES, RECRUITMENT_STATUSES, WORK_MODES, type OpportunityStatus, type RecruitmentStatus } from '../../lib/hr/types';
+import { landingPath, readAccountRole, ROLE_MESSAGES } from '../../lib/auth/role';
+import { todayInIndia } from '../../lib/dates';
 import { getAccountSession } from '../../lib/workspace/session';
 import { createSupabaseServerClient } from '../../lib/supabase/server';
 
@@ -129,7 +131,7 @@ export async function hrSignIn(input: { email: string; password: string }): Prom
   const supabase = await createSupabaseServerClient();
   if (!supabase) return { ok: false, error: 'Authentication service not connected. Please contact the project administrator.' };
   try {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
       if (error.code === 'email_not_confirmed') {
         return { ok: false, error: 'Please verify your official email first: open the confirmation link we sent you, then log in.' };
@@ -137,10 +139,16 @@ export async function hrSignIn(input: { email: string; password: string }): Prom
       if (error.code === 'invalid_credentials') return { ok: false, error: 'Incorrect email or password.' };
       return { ok: false, error: 'Sign-in failed. Please try again.' };
     }
+    // Only recruiters and SAARTHI administrators may use this login (checked on the server).
+    const role = await readAccountRole(supabase, data.user?.user_metadata?.account_type);
+    if (role === 'student' || role === 'unknown') {
+      await supabase.auth.signOut({ scope: 'local' });
+      return { ok: false, error: role === 'student' ? ROLE_MESSAGES.studentAtHrLogin : ROLE_MESSAGES.unavailable };
+    }
+    return { ok: true, data: { redirectTo: landingPath(role, '/hr/dashboard/') } };
   } catch {
     return { ok: false, error: 'Unable to reach the authentication service right now. Please try again.' };
   }
-  return { ok: true, data: { redirectTo: '/hr/dashboard/' } };
 }
 
 /* ------------------------------ Company ----------------------------------- */
@@ -219,7 +227,7 @@ export async function saveOpportunity(input: OpportunityInput): Promise<HrAction
   if (status === 'published') {
     if (description.length < 30) return { ok: false, error: 'Add a description of at least 30 characters before publishing.' };
     if (!mandatory.length) return { ok: false, error: 'Add at least one required skill before publishing.' };
-    if (deadline && deadline < new Date().toISOString().slice(0, 10)) return { ok: false, error: 'The application deadline is in the past.' };
+    if (deadline && deadline < todayInIndia()) return { ok: false, error: 'The application deadline is in the past.' };
   }
 
   const row = {
@@ -269,7 +277,7 @@ export async function setOpportunityStatus(input: { id: string; status: Opportun
     if ((current.description ?? '').length < 30 || !(current.mandatory_skills ?? []).length) {
       return { ok: false, error: 'Add a description (30+ characters) and at least one required skill before publishing.' };
     }
-    if (current.application_deadline && current.application_deadline < new Date().toISOString().slice(0, 10)) {
+    if (current.application_deadline && current.application_deadline < todayInIndia()) {
       return { ok: false, error: 'Update the application deadline before publishing again.' };
     }
   }
@@ -315,6 +323,11 @@ export async function setApplicationReview(input: {
 
 /* -------------------------- Platform administrator ------------------------ */
 
+const ADMIN_ERRORS: Record<string, string> = {
+  NOT_ADMIN: 'Administrator access required.',
+  SELF_REVIEW_FORBIDDEN: 'You cannot review your own company or membership.',
+};
+
 export async function adminReviewCompany(input: { companyId: string; decision: 'approved' | 'rejected' | 'under_review'; note: string }): Promise<HrActionResult> {
   const session = await getAccountSession();
   if (!session) return { ok: false, error: 'Your session has expired. Please log in again.' };
@@ -326,7 +339,7 @@ export async function adminReviewCompany(input: { companyId: string; decision: '
     p_decision: input.decision,
     p_note: text(input?.note, 1000),
   });
-  if (error) return { ok: false, error: hrErrorCode(error) === 'NOT_ADMIN' ? 'Administrator access required.' : GENERIC };
+  if (error) return { ok: false, error: ADMIN_ERRORS[hrErrorCode(error)] ?? GENERIC };
   return { ok: true, data: undefined };
 }
 
@@ -337,6 +350,6 @@ export async function adminReviewRecruiter(input: { userId: string; decision: 'a
     return { ok: false, error: 'Invalid decision.' };
   }
   const { error } = await session.supabase.rpc('admin_review_recruiter', { p_user_id: input.userId, p_decision: input.decision });
-  if (error) return { ok: false, error: hrErrorCode(error) === 'NOT_ADMIN' ? 'Administrator access required.' : GENERIC };
+  if (error) return { ok: false, error: ADMIN_ERRORS[hrErrorCode(error)] ?? GENERIC };
   return { ok: true, data: undefined };
 }

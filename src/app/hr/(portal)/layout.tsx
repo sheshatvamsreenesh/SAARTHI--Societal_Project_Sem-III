@@ -8,9 +8,10 @@ import { requireApprovedHr } from '../../../lib/hr/session';
  */
 export default async function HrPortalLayout({ children }: { children: React.ReactNode }) {
   const state = await requireApprovedHr();
-  const { data: isAdmin } = await state.supabase.rpc('is_platform_admin');
+  // Own company row (RLS). select('*') also works before the is_demo column exists.
+  const { data: company } = await state.supabase.from('companies').select('*').eq('id', state.status.company.id).maybeSingle();
   return (
-    <HrShell companyName={state.status.company.name} recruiterName={state.status.membership.fullName} isAdmin={isAdmin === true}>
+    <HrShell isDemo={company?.is_demo === true} companyName={state.status.company.name} recruiterName={state.status.membership.fullName}>
       {children}
     </HrShell>
   );

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { buildProgressReport } from '../../../lib/report/pdf';
 import { loadAccountWorkspace } from '../../../lib/workspace/account-data';
-import { getAccountSession } from '../../../lib/workspace/session';
+import { getStudentSession } from '../../../lib/workspace/session';
 
 export const runtime = 'nodejs';
 
@@ -11,7 +11,7 @@ export const runtime = 'nodejs';
  * never from the client.
  */
 export async function GET() {
-  const session = await getAccountSession();
+  const session = await getStudentSession();
   if (!session) {
     return NextResponse.json({ error: 'Please log in to download your report.' }, { status: 401 });
   }

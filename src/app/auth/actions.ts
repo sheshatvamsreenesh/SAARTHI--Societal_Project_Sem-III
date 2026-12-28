@@ -2,6 +2,7 @@
 
 import { cookies, headers } from 'next/headers';
 import { DEFAULT_AFTER_LOGIN_PATH, safeNextPath } from '../../lib/auth/redirects';
+import { landingPath, readAccountRole, ROLE_MESSAGES } from '../../lib/auth/role';
 import { createSupabaseServerClient } from '../../lib/supabase/server';
 
 /**
@@ -89,13 +90,19 @@ export async function signInWithPassword(input: {
   if (!supabase) return { ok: false, message: NOT_CONFIGURED.login };
 
   try {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) return { ok: false, message: friendlyAuthError(error) };
+    // The student login accepts student accounts only. The role comes from the
+    // account and the database, never from the form.
+    const role = await readAccountRole(supabase, data.user?.user_metadata?.account_type);
+    if (role === 'hr' || role === 'unknown') {
+      await supabase.auth.signOut({ scope: 'local' });
+      return { ok: false, message: role === 'hr' ? ROLE_MESSAGES.hrAtStudentLogin : ROLE_MESSAGES.unavailable };
+    }
+    return { ok: true, redirectTo: landingPath(role, safeNextPath(asString(input?.next, 512))) };
   } catch (error) {
     return { ok: false, message: friendlyAuthError(error) };
   }
-
-  return { ok: true, redirectTo: safeNextPath(asString(input?.next, 512)) };
 }
 
 export async function signUpWithPassword(input: {
@@ -191,11 +198,11 @@ export async function updatePassword(input: { password: string }): Promise<AuthA
     }
     const { error } = await supabase.auth.updateUser({ password });
     if (error) return { ok: false, message: friendlyAuthError(error) };
+    const role = await readAccountRole(supabase, data.user.user_metadata?.account_type);
+    return { ok: true, redirectTo: landingPath(role, DEFAULT_AFTER_LOGIN_PATH) };
   } catch (error) {
     return { ok: false, message: friendlyAuthError(error) };
   }
-
-  return { ok: true, redirectTo: DEFAULT_AFTER_LOGIN_PATH };
 }
 
 /** Ends the Supabase session (if any). */
