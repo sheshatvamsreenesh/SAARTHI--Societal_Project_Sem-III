@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertCircle, ArrowLeft, Briefcase, Building2, CheckCircle2, Globe, Lock, Mail, Phone, User } from 'lucide-react';
 import { BrandLogo } from '../../components/BrandLogo';
 import { AccountTypeSwitch } from '../../components/hr/AccountTypeSwitch';
@@ -21,6 +21,16 @@ export const HrAuthPage: React.FC<HrAuthPageProps> = ({ mode, onNavigate }) => {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // Notices passed in the URL by the email confirmation link.
+  useEffect(() => {
+    const error = mode === 'login' ? new URLSearchParams(window.location.search).get('error') : null;
+    if (error === 'confirmed_elsewhere') {
+      setNotice({ tone: 'success', text: 'Your email address is confirmed. The link was opened in a different browser or device, so please log in below to continue.' });
+    } else if (error === 'link_invalid') {
+      setNotice({ tone: 'error', text: 'This email link is invalid or has expired. If you have already confirmed your email, please log in below.' });
+    }
+  }, [mode]);
 
   const set = (key: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm((f) => ({ ...f, [key]: e.target.value }));

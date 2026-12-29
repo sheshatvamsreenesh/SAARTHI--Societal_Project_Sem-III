@@ -1,8 +1,16 @@
 'use server';
 
 import { SAMPLE_LEARNING_RESOURCES } from '../../data/demoData';
-import { applicationEligibilityStatus, analyseEligibility, carryOverClarifications, summarise } from '../../lib/eligibility/engine';
-import { opportunitySnapshot } from '../../lib/opportunities/catalog';
+import {
+  applicationEligibilityStatus,
+  analyseEligibility,
+  carryOverClarifications,
+  ELIGIBILITY_THRESHOLD_PERCENT,
+  requiredSkillMatch,
+  summarise,
+  type RequiredSkillMatch,
+} from '../../lib/eligibility/engine';
+import { isCompanyOpportunityId, opportunitySnapshot } from '../../lib/opportunities/catalog';
 import { isValidOpportunityId, resolveOpportunity } from '../../lib/opportunities/resolve';
 import { FREE_LIMITS } from '../../lib/plans/config';
 import { getPlanAccess } from '../../lib/plans/server';
@@ -14,6 +22,7 @@ import type {
   EligibilityResult,
   LearningResource,
   LiveAssessmentSession,
+  Opportunity,
   ParsedResume,
   RequirementCheck,
   StudentProfile,
@@ -29,6 +38,8 @@ import type {
 export type ActionResult<T = undefined> =
   | { ok: true; data: T; error?: undefined; code?: undefined }
   | { ok: false; error: string; data?: undefined; /** 'PREMIUM_REQUIRED': the UI offers the upgrade dialog. */ code?: 'PREMIUM_REQUIRED' };
+
+type AccountSession = NonNullable<Awaited<ReturnType<typeof getAccountSession>>>;
 
 const NOT_SIGNED_IN = 'Your session has expired. Please log in again.';
 const GENERIC = 'Something went wrong while saving. Please try again.';
@@ -119,7 +130,36 @@ export async function setOpportunitySaved(input: {
 
 /* ----------------------------- Applications ------------------------------- */
 
-export async function trackApplication(input: { opportunityId: string; q?: string; l?: string }): Promise<ActionResult> {
+/**
+ * Eligibility recomputed now, on the server, from the student's latest stored
+ * resume and the listing's own requirements. Stored results and anything sent
+ * by the browser are ignored, so they cannot open an assessment or application.
+ */
+async function currentEligibility(session: AccountSession, opportunity: Opportunity) {
+  const { data: resume } = await session.supabase
+    .from('resumes')
+    .select('id, extracted_text')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!resume) return null;
+  const analysis = analyseEligibility(opportunity, resume.extracted_text ?? '', null, {});
+  return { overall: analysis.overall, match: requiredSkillMatch(analysis.requirements) };
+}
+
+function eligibilityRefusal(match: RequiredSkillMatch | undefined): string | null {
+  if (!match) return 'Upload your resume and check your eligibility for this role first.';
+  if (match.eligible) return null;
+  if (match.percent === null) return 'This listing does not state its required skills, so eligibility cannot be calculated for it.';
+  return `Not Eligible: your resume shows ${match.matched.length} of ${match.total} required skills (${match.percent}%). At least ${ELIGIBILITY_THRESHOLD_PERCENT}% is needed. Missing: ${match.missing.join(', ')}.`;
+}
+
+/**
+ * Creates an application, only when the student explicitly asks for it.
+ * Company roles require at least 80% of the required skills; sample and Jooble
+ * roles are a personal tracker entry that no recruiter can see.
+ */
+export async function submitApplication(input: { opportunityId: string; q?: string; l?: string }): Promise<ActionResult> {
   const session = await getAccountSession();
   if (!session) return { ok: false, error: NOT_SIGNED_IN };
   if (!isValidOpportunityId(input?.opportunityId)) return { ok: false, error: 'Unknown opportunity.' };
@@ -133,12 +173,30 @@ export async function trackApplication(input: { opportunityId: string; q?: strin
     .maybeSingle();
   if (existing) return { ok: true, data: undefined };
 
+  const eligibility = await currentEligibility(session, opportunity);
+  if (isCompanyOpportunityId(opportunity.id)) {
+    const refusal = eligibilityRefusal(eligibility?.match);
+    if (refusal) return { ok: false, error: refusal };
+  }
+
+  // An assessment already completed for this role counts towards the new application.
+  const { data: attempt } = await session.supabase
+    .from('assessment_attempts')
+    .select('id')
+    .eq('opportunity_id', opportunity.id)
+    .eq('status', 'submitted')
+    .limit(1)
+    .maybeSingle();
   const { error } = await session.supabase.from('applications').insert({
     user_id: session.userId,
     opportunity_id: opportunity.id,
     opportunity: opportunitySnapshot(opportunity),
     assessment_module_id: opportunity.assessmentModuleId || null,
+    stage: attempt ? 'Skill Report Ready' : eligibility ? 'Resume Matched' : 'Opportunity Selected',
+    assessment_status: attempt ? 'Completed' : 'Not Started',
+    ...(eligibility ? { eligibility_status: applicationEligibilityStatus(eligibility.overall) } : {}),
   });
+  if (error?.message?.includes('OPPORTUNITY_NOT_OPEN')) return { ok: false, error: 'This opportunity is no longer open for applications.' };
   return error && error.code !== '23505' ? { ok: false, error: GENERIC } : { ok: true, data: undefined };
 }
 
@@ -222,12 +280,13 @@ export async function runEligibilityCheck(input: {
     .single();
   if (error || !saved) return { ok: false, error: GENERIC };
 
-  await upsertApplicationFromEligibility(session, snapshot, analysis.overall);
+  await updateApplicationEligibility(session, snapshot, analysis.overall);
   return { ok: true, data: mapEligibility(saved) };
 }
 
-async function upsertApplicationFromEligibility(
-  session: NonNullable<Awaited<ReturnType<typeof getAccountSession>>>,
+/** Refreshes an application the student already submitted. Checking eligibility never creates one. */
+async function updateApplicationEligibility(
+  session: AccountSession,
   opportunity: ReturnType<typeof opportunitySnapshot>,
   overall: EligibilityResult['overall']
 ) {
@@ -246,15 +305,6 @@ async function upsertApplicationFromEligibility(
         stage: laterStages.includes(existing.stage) ? existing.stage : 'Resume Matched',
       })
       .eq('id', existing.id);
-  } else {
-    await session.supabase.from('applications').insert({
-      user_id: session.userId,
-      opportunity_id: opportunity.id,
-      opportunity,
-      assessment_module_id: opportunity.assessmentModuleId || null,
-      stage: 'Resume Matched',
-      eligibility_status,
-    });
   }
 }
 
@@ -291,7 +341,7 @@ export async function saveClarification(input: {
     .single();
   if (error || !saved) return { ok: false, error: GENERIC };
 
-  await upsertApplicationFromEligibility(session, row.opportunity, summary.overall);
+  await updateApplicationEligibility(session, row.opportunity, summary.overall);
   return { ok: true, data: mapEligibility(saved) };
 }
 
@@ -359,7 +409,17 @@ export async function startAssessmentAttempt(input: {
   if (typeof input?.moduleId !== 'string' || !/^assess-[a-z0-9-]{1,40}$/.test(input.moduleId)) {
     return { ok: false, error: 'This assessment is not available.' };
   }
-  const opportunityId = isValidOpportunityId(input.opportunityId) ? input.opportunityId : null;
+  const opportunityId = input.opportunityId ? input.opportunityId : null;
+  if (opportunityId) {
+    // Assessment for a role: the role decides the questions, and the 80% rule is checked here.
+    const opportunity = await resolveOpportunity(opportunityId, {}, session.supabase);
+    if (!opportunity) return { ok: false, error: 'This listing could not be found. Check your eligibility for it again.' };
+    if (!opportunity.assessmentModuleId || opportunity.assessmentModuleId !== input.moduleId) {
+      return { ok: false, error: 'This assessment does not match the role. Open it again from the opportunity page.' };
+    }
+    const refusal = eligibilityRefusal((await currentEligibility(session, opportunity))?.match);
+    if (refusal) return { ok: false, error: refusal };
+  }
   const { data, error } = await session.supabase.rpc('start_assessment', {
     p_module_id: input.moduleId,
     p_opportunity_id: opportunityId,

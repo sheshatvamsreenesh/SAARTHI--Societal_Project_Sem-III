@@ -1,7 +1,7 @@
 import 'server-only';
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import type { AccountWorkspaceSnapshot } from '../../types/saarthi';
-import { OVERALL_LABELS } from '../eligibility/engine';
+import { OVERALL_LABELS, requiredSkillMatch } from '../eligibility/engine';
 import { accountSkillReport, formatDateTime } from '../workspace/derive';
 import { SAMPLE_LEARNING_RESOURCES } from '../../data/demoData';
 
@@ -95,13 +95,17 @@ export async function buildProgressReport(snapshot: AccountWorkspaceSnapshot): P
   w.heading('Eligibility checks');
   if (!snapshot.eligibility.length) w.text('No eligibility checks yet.', { color: MUTED });
   for (const e of snapshot.eligibility.slice(0, 12)) {
+    const match = requiredSkillMatch(e.requirements);
     w.text(`${e.opportunity?.title ?? 'Opportunity'} - ${e.opportunity?.company ?? ''}`, { bold: true, gap: 0 });
     w.text(
       `${OVERALL_LABELS[e.overall]}  |  ${e.metCount} found, ${e.missingCount} missing, ${e.unclearCount} unclear  |  ${formatDateTime(e.updatedAt)}${
-        e.opportunity?.source === 'jooble' ? '  |  Live listing via Jooble' : '  |  Sample listing'
+        e.opportunity?.source === 'jooble' ? '  |  Live listing via Jooble' : e.opportunity?.source === 'company' ? '  |  Posted on SAARTHI by the company' : '  |  Sample listing'
       }`,
       { size: 9, color: MUTED, gap: 1 }
     );
+    if (match.percent !== null) {
+      w.text(`Required skills matched: ${match.matched.length} of ${match.total} (${match.percent}%)${match.missing.length ? `. Not found: ${match.missing.join(', ')}` : ''}`, { size: 9, bold: true, gap: 1 });
+    }
     for (const r of e.requirements.filter((r) => r.kind !== 'criterion' || r.blocking).slice(0, 10)) {
       const clarified = e.clarifications[r.id] ? ` (clarified by student: ${e.clarifications[r.id]})` : '';
       w.text(`${r.status.toUpperCase()}: ${r.requirement}${r.evidence ? ` - evidence: "${r.evidence}"` : ''}${clarified}`, { size: 8.5, indent: 12, gap: 0 });

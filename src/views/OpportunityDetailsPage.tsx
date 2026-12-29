@@ -130,7 +130,7 @@ export const OpportunityDetailsPage: React.FC<OpportunityDetailsPageProps> = ({
               onClick={() => onStartAssessment(opportunity.assessmentModuleId)}
             >
               <ClipboardCheck className="w-4 h-4 text-[#0788F9]" aria-hidden="true" />
-              <span>Preview Skill Assessment</span>
+              <span>Take Assessment</span>
             </Button>
           )}
           {isLive && opportunity.originalUrl && (

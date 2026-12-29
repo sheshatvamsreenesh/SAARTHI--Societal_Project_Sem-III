@@ -1,6 +1,7 @@
 'use server';
 
 import { cookies, headers } from 'next/headers';
+import { getAccountType } from '../../lib/auth/account-type';
 import { DEFAULT_AFTER_LOGIN_PATH, safeNextPath } from '../../lib/auth/redirects';
 import { createSupabaseServerClient } from '../../lib/supabase/server';
 
@@ -89,8 +90,13 @@ export async function signInWithPassword(input: {
   if (!supabase) return { ok: false, message: NOT_CONFIGURED.login };
 
   try {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) return { ok: false, message: friendlyAuthError(error) };
+    const account = await getAccountType(supabase, data.user);
+    if (account.isHr && !account.isAdmin) {
+      await supabase.auth.signOut({ scope: 'local' });
+      return { ok: false, message: 'This is a recruiter (HR) account. Please use the HR Login page to sign in.' };
+    }
   } catch (error) {
     return { ok: false, message: friendlyAuthError(error) };
   }

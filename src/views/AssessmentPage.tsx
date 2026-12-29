@@ -15,6 +15,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { Button } from '../components/ui/Buttons';
+import { exitFullscreen, useAssessmentMonitor } from '../lib/assessment/monitor';
 import { ConfirmDialog } from '../components/ui/States';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import {
@@ -39,7 +40,17 @@ export interface LiveAssessmentEngine {
   onUpgrade?: () => void;
 }
 
+/** Eligibility for the role the assessment was opened from. */
+export interface AssessmentGate {
+  blocked: boolean;
+  title: string;
+  message: string;
+  missing: string[];
+  checkPath: string;
+}
+
 interface AssessmentPageProps {
+  gate?: AssessmentGate;
   assessments: AssessmentModule[];
   initialModuleId?: string;
   onCompleteAssessment: (
@@ -128,6 +139,7 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
   onCompleteAssessment,
   onNavigate,
   liveEngine,
+  gate,
 }) => {
   const [stage, setStage] = useState<ViewStage>(
     initialModuleId ? 'instructions' : 'overview'
@@ -150,6 +162,7 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
   const [busy, setBusy] = useState(false);
   const [engineError, setEngineError] = useState('');
   const submittingRef = useRef(false);
+  const monitor = useAssessmentMonitor(stage === 'active', attemptId);
 
   const activeModule = useMemo(
     () => assessments.find((m) => m.id === selectedId) || assessments[0],
@@ -194,11 +207,18 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
     setEngineError('');
     submittingRef.current = false;
 
+    // Asked for first, while the click still counts as a user action.
+    if (!(await monitor.enter())) {
+      setEngineError('Fullscreen is required for this assessment. Allow fullscreen for this site and press Start again.');
+      return;
+    }
+
     if (liveEngine) {
       setBusy(true);
       const started = await liveEngine.start(mod.id);
       setBusy(false);
       if (!started.ok) {
+        exitFullscreen();
         setEngineError(started.error);
         return;
       }
@@ -232,6 +252,11 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
   const finalizeSubmission = useCallback(
     async (auto = false) => {
       if (submittingRef.current || !activeModule) return;
+      // Manual submission is only possible inside the monitored view; the timer always submits.
+      if (!auto && !monitor.ready()) {
+        setConfirmOpen(false);
+        return;
+      }
       submittingRef.current = true;
       setConfirmOpen(false);
 
@@ -246,6 +271,7 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
         }
         setResult(submitted.data);
         setStage('completed');
+        monitor.finish();
         return;
       }
 
@@ -258,8 +284,9 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
       onCompleteAssessment(activeModule.id, originalAnswers, elapsedSeconds);
       setResult(scoreDemo(sessionQuestions, answers, activeModule.id, auto));
       setStage('completed');
+      monitor.finish();
     },
-    [activeModule, liveEngine, attemptId, answers, demoOrders, onCompleteAssessment, elapsedSeconds, sessionQuestions]
+    [activeModule, liveEngine, attemptId, answers, demoOrders, onCompleteAssessment, elapsedSeconds, sessionQuestions, monitor]
   );
 
   // Auto-submit when the timer reaches zero.
@@ -472,6 +499,34 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
             </ul>
           </div>
 
+          <div className="bg-[#F8FBFF] border border-[#E6EDF4] rounded-lg p-4 text-sm text-[#4B5865] leading-relaxed space-y-1">
+            <p className="font-semibold text-[#101820]">Fullscreen and tab monitoring</p>
+            <p>
+              The assessment opens in fullscreen. Leaving fullscreen, switching tabs or reloading the page is recorded as a warning and covers the questions until you return. The timer keeps running.
+            </p>
+            <p className="text-xs text-[#65717D]">
+              A browser cannot stop you from closing or minimising the window; SAARTHI can only detect some of these actions.
+              {monitor.supported ? '' : ' This browser does not support fullscreen, so only tab switching is monitored here.'}
+            </p>
+          </div>
+
+          {gate && (
+            <div
+              role="status"
+              data-testid="assessment-gate"
+              className={`rounded-lg border p-4 space-y-2 ${gate.blocked ? 'bg-[#FEF2F2] border-[#FECACA]' : 'bg-[#F0FDF4] border-[#BBF7D0]'}`}
+            >
+              <p className={`text-sm font-bold ${gate.blocked ? 'text-[#B91C1C]' : 'text-[#15803D]'}`}>{gate.title}</p>
+              <p className="text-sm text-[#101820]">{gate.message}</p>
+              {gate.missing.length > 0 && <p className="text-sm text-[#101820]"><strong>Missing skills:</strong> {gate.missing.join(', ')}</p>}
+              {gate.blocked && (
+                <Button variant="outline" size="sm" onClick={() => onNavigate(gate.checkPath)}>
+                  Open Eligibility Check
+                </Button>
+              )}
+            </div>
+          )}
+
           {engineError && (
             <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-3.5 text-xs text-[#B91C1C] font-medium">
               {engineError}
@@ -482,7 +537,7 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
             <Button variant="outline" onClick={() => setStage('overview')}>
               Cancel
             </Button>
-            <Button variant="primary" size="lg" disabled={busy} onClick={() => void startModule(activeModule)}>
+            <Button variant="primary" size="lg" disabled={busy || gate?.blocked} onClick={() => void startModule(activeModule)}>
               <Play className="w-4 h-4" aria-hidden="true" />
               <span>{busy ? 'Starting…' : 'Start Assessment'}</span>
             </Button>
@@ -500,7 +555,14 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
     const isFlagged = Boolean(flagged[question.id]);
 
     return (
-      <div className="space-y-6">
+      // Covers the dashboard navigation, so the attempt is left only by submitting or leaving the page.
+      <div className="fixed inset-0 z-[70] overflow-y-auto bg-[#F4F8FB] p-4 sm:p-6">
+      <div className="max-w-6xl mx-auto space-y-6" inert={monitor.lockReason !== null}>
+        {monitor.warnings > 0 && (
+          <div role="status" data-testid="monitor-count" className="bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-4 py-2.5 text-sm font-medium text-[#92400E]">
+            Warnings in this attempt: {monitor.warnings}. Stay in fullscreen and on this tab.
+          </div>
+        )}
         {/* Top Assessment Bar with Timer */}
         <section className="bg-white border border-[#E6EDF4] rounded-xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-0.5">
@@ -709,6 +771,21 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
           onCancel={() => setConfirmOpen(false)}
         />
       </div>
+        {monitor.lockReason !== null && (
+          <div role="alertdialog" aria-modal="true" aria-labelledby="monitor-title" className="fixed inset-0 z-[60] flex items-center justify-center bg-[#001626]/95 p-4">
+            <div className="bg-white rounded-xl max-w-md w-full p-6 space-y-4 text-center">
+              <AlertTriangle className="w-10 h-10 text-[#D97706] mx-auto" aria-hidden="true" />
+              <h2 id="monitor-title" className="text-lg font-bold text-[#101820]">Warning {monitor.warnings}</h2>
+              <p className="text-sm text-[#4B5865] leading-relaxed">
+                {monitor.lockReason} The timer is still running ({formatTime(secondsLeft)} left), and your answers are submitted automatically when it ends.
+              </p>
+              <Button fullWidth onClick={() => void monitor.resume()}>
+                {monitor.supported ? 'Return to Fullscreen' : 'Continue Assessment'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
     );
   }
 
@@ -747,6 +824,12 @@ export const AssessmentPage: React.FC<AssessmentPageProps> = ({
               <p className="font-[family-name:var(--font-mono)] text-lg font-bold text-[#101820] tabular-nums mt-0.5">
                 {result.score} / {result.total} · {Math.round(result.percentage)}%
               </p>
+            </div>
+          )}
+          {monitor.finalWarnings !== null && (
+            <div className="col-span-2 bg-[#FFFBEB] border border-[#FDE68A] rounded-lg p-4">
+              <p className="text-xs text-[#65717D]">Monitoring warnings (counted on this device)</p>
+              <p className="font-[family-name:var(--font-mono)] text-lg font-bold text-[#101820] tabular-nums mt-0.5">{monitor.finalWarnings}</p>
             </div>
           )}
           <div className="bg-[#F1F9FF] border border-[#D8ECFF] rounded-lg p-4">

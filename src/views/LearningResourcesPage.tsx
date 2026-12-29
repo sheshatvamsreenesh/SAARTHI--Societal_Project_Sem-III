@@ -5,6 +5,7 @@ import { BookOpen, Clock, ExternalLink } from 'lucide-react';
 import { ProgressBar } from '../components/ui/ProgressBar';
 import { EmptyState } from '../components/ui/States';
 import { StatusBadge } from '../components/ui/StatusBadge';
+import { youtubeSearchUrl } from '../lib/learning/youtube';
 import { LearningResource } from '../types/saarthi';
 
 interface LearningResourcesPageProps {
@@ -132,6 +133,22 @@ export const LearningResourcesPage: React.FC<LearningResourcesPageProps> = ({
                     <span>·</span>
                     <span>Focus: {res.targetSkills.join(', ')}</span>
                   </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2" aria-label={`YouTube searches for ${res.title}`}>
+                  <span className="text-xs font-medium text-[#65717D]">Search YouTube:</span>
+                  {res.targetSkills.slice(0, 4).map((skill) => (
+                    <a
+                      key={skill}
+                      href={youtubeSearchUrl(skill)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#FECACA] bg-[#FEF2F2] text-xs font-medium text-[#B91C1C] hover:bg-[#FEE2E2]"
+                    >
+                      {skill}
+                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                    </a>
+                  ))}
                 </div>
 
                 <div className="pt-4 border-t border-[#E6EDF4] flex flex-wrap items-center justify-between gap-3">

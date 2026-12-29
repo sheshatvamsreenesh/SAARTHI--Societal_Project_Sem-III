@@ -35,6 +35,14 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode, onNavigate }) => {
       setServerNotice(
         'This password reset link is invalid or has expired. Please request a new one below and open it in this same browser.'
       );
+    } else if (error === 'other_browser') {
+      setServerNotice(
+        'This reset link was opened in a different browser or device. Open it in the browser where you requested it, or request a new link below.'
+      );
+    } else if (error === 'confirmed_elsewhere') {
+      setServerNotice(
+        'Your email address is confirmed. The link was opened in a different browser or device, so please log in below to continue.'
+      );
     } else if (error === 'link_invalid') {
       setServerNotice(
         'This email link is invalid or has expired. If you have already confirmed your email, please log in below.'

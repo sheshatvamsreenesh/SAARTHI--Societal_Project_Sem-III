@@ -18,6 +18,18 @@ export async function loadCandidates(supabase: SupabaseClient): Promise<{ rows: 
   return { rows: rows.sort(compareCandidates), error: null };
 }
 
+/**
+ * Short-lived link to the resume the candidate checked against this role.
+ * Authorisation is decided in the database (approved recruiter, own company,
+ * existing application). Returns null until docs/proposed-migrations/ is applied.
+ */
+export async function createCandidateResumeUrl(supabase: SupabaseClient, applicationId: string): Promise<string | null> {
+  const { data: path, error } = await supabase.rpc('hr_candidate_resume_path', { p_application_id: applicationId });
+  if (error || typeof path !== 'string' || !path) return null;
+  const signed = await supabase.storage.from('resumes').createSignedUrl(path, 60);
+  return signed.data?.signedUrl ?? null;
+}
+
 export async function loadCandidateDetail(supabase: SupabaseClient, applicationId: string): Promise<CandidateDetail | null> {
   const { data, error } = await supabase.rpc('hr_candidate_detail', { p_application_id: applicationId });
   if (error || !data) return null;

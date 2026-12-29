@@ -23,12 +23,42 @@ import { canonicalSkill, definitionFor, isKnownSkill, lineMentions } from '../sk
  * - Unclear when the listing is vague, the resume only hints at it, or a
  *   resume cannot prove it (e.g. availability).
  *
- * Overall: Not Eligible if any mandatory requirement is Missing; otherwise
- * Needs Clarification if any blocking item is Unclear (and not clarified by the
- * student); otherwise Eligible. No scores or percentages are invented.
+ * Overall (V3): required skills found / required skills stated. At least 80% is
+ * Eligible, anything below is Not Eligible. Unclear skills do not count as
+ * found, and a student's clarification never changes the result. Education,
+ * experience and other criteria are shown but do not change the percentage.
  */
 
-export const ELIGIBILITY_ENGINE_VERSION = 2;
+export const ELIGIBILITY_ENGINE_VERSION = 3;
+
+/** Minimum share of required skills that must be found in the resume. */
+export const ELIGIBILITY_THRESHOLD_PERCENT = 80;
+
+export interface RequiredSkillMatch {
+  matched: string[];
+  /** Required skills that are missing or could not be confirmed. */
+  missing: string[];
+  total: number;
+  /** null when the listing states no required skills (eligibility cannot be calculated). */
+  percent: number | null;
+  eligible: boolean;
+}
+
+/** The single 80% rule, used by the UI, the server gate, the report and the PDF. */
+export function requiredSkillMatch(requirements: RequirementCheck[]): RequiredSkillMatch {
+  const required = requirements.filter((r) => r.category === 'skill' && r.level === 'mandatory');
+  const matched = required.filter((r) => r.status === 'Met').map((r) => r.requirement);
+  const missing = required.filter((r) => r.status !== 'Met').map((r) => r.requirement);
+  const total = required.length;
+  return {
+    matched,
+    missing,
+    total,
+    // Rounded down, so that 79.9% is never displayed as 80%.
+    percent: total ? Math.floor((matched.length * 100) / total) : null,
+    eligible: total > 0 && matched.length * 100 >= total * ELIGIBILITY_THRESHOLD_PERCENT,
+  };
+}
 
 const CLAIM_SOURCES = new Set(['skills', 'project', 'experience', 'certification']);
 
@@ -550,18 +580,22 @@ export function analyseEligibility(
   return { requirements, ...summarise(requirements, clarifications) };
 }
 
-/** Overall status from requirement statuses; Unclear items with a student clarification count as resolved (self-declared). */
+/** Overall status from the 80% rule. Checks stored before V2 (no categories) keep their original rule. */
 export function summarise(
   requirements: RequirementCheck[],
   clarifications: Record<string, string>
 ): Omit<EligibilityAnalysis, 'requirements'> {
-  const v2 = requirements.some((r) => r.engineVersion === ELIGIBILITY_ENGINE_VERSION);
+  const v2 = requirements.some((r) => (r.engineVersion ?? 0) >= 2);
+  const skills = requiredSkillMatch(requirements);
   const missingBlocking = requirements.filter((r) => r.status === 'Missing' && (v2 ? r.blocking : r.kind === 'mandatory')).length;
   const unresolved = requirements.filter((r) => r.blocking && r.status === 'Unclear' && !clarifications[r.id]?.trim()).length;
 
   let overall: EligibilityOverall;
-  if (missingBlocking > 0) overall = 'not_eligible';
-  else if (unresolved > 0) overall = 'needs_clarification';
+  if (skills.total > 0) {
+    const nothingReadable = requirements.every((r) => r.category !== 'skill' || r.level !== 'mandatory' || r.status === 'Unclear');
+    overall = skills.eligible ? 'eligible' : nothingReadable ? 'needs_clarification' : 'not_eligible';
+  } else if (missingBlocking > 0) overall = 'not_eligible';
+  else if (v2 || unresolved > 0) overall = 'needs_clarification';
   else overall = 'eligible';
 
   return {

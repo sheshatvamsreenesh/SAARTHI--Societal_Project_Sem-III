@@ -19,7 +19,7 @@ import { canonicalSkill, findSkillDefinition, findSkillMentions, SKILL_CATEGORY_
  * always attached to a qualification and never become qualifications.
  */
 
-export const RESUME_PARSER_VERSION = 2;
+export const RESUME_PARSER_VERSION = 3;
 
 type Section = 'header' | 'summary' | 'education' | 'skills' | 'experience' | 'projects' | 'certifications' | 'other';
 
@@ -129,6 +129,7 @@ export function normaliseResumeText(raw: string): string {
 }
 
 const BULLET = /^[\s•▪●◦·‣∙○■□➢➤►▸\-–*]+/;
+const CONTACT_START = /^(?:e-?mail\b\s*:?\s*)?(?:[^\s@]+@[^\s@]+\.[a-z]{2,}|https?:\/\/|www\.|(?:in\.)?linkedin\.com|github\.com)/i;
 const DANGLING_END = /(?:\b(?:and|of|in|&|with|for|the|to|at|on|using)|[,&/(–-])$/i;
 
 /** Splits into trimmed lines and re-joins lines that were wrapped by the PDF layout. */
@@ -140,7 +141,8 @@ function toLines(text: string): string[] {
   const out: string[] = [];
   for (const line of raw) {
     const prev = out[out.length - 1];
-    if (prev !== undefined && !isHeadingLine(prev) && !isHeadingLine(line)) {
+    // A contact line (email, link) is never the continuation of the line above, e.g. the name.
+    if (prev !== undefined && !CONTACT_START.test(line) && !isHeadingLine(prev) && !isHeadingLine(line)) {
       // "develop-" + "ment"  → "development"
       if (/[a-z]-$/.test(prev) && /^[a-z]/.test(line)) {
         out[out.length - 1] = prev.slice(0, -1) + line;
@@ -230,6 +232,7 @@ function findPortfolio(text: string): string {
   for (const raw of candidates) {
     const url = raw.replace(/[).,;]+$/, '');
     if (/linkedin\.com|github\.com|gmail\.com|yahoo\.|outlook\.|hotmail\.|rediffmail\./i.test(url)) continue;
+    if (/^(?:[bm]\.?tech|(?:socket|draw)\.io)$/i.test(url)) continue; // a degree or a tool, not a website
     const index = text.indexOf(raw);
     if (index > 0 && text[index - 1] === '@') continue; // part of an email address
     if (/^(?:https?:\/\/|www\.)/i.test(url) || /\.(?:dev|me|io|app|tech|site|page)\b/i.test(url) || /(?:vercel\.app|netlify\.app|github\.io)/i.test(url)) {
