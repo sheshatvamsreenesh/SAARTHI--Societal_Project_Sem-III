@@ -15,11 +15,11 @@ import {
 import { Button } from '../components/ui/Buttons';
 import { ProgressBar } from '../components/ui/ProgressBar';
 import { StatusBadge, type StatusTone } from '../components/ui/StatusBadge';
-import { deleteResume, getResumeFileUrl, runEligibilityCheck, saveClarification } from '../app/dashboard/actions';
+import { deleteResume, getResumeFileUrl, runEligibilityCheck, saveClarification, submitApplication } from '../app/dashboard/actions';
 import { usePremiumGate } from '../components/premium/PremiumGate';
 import { useSaarthiWorkspace } from '../context/SaarthiWorkspaceContext';
 import { SAMPLE_EXTRACTED_RESUME, SAMPLE_OPPORTUNITIES } from '../data/demoData';
-import { analyseEligibility, isCurrentEligibility, OVERALL_LABELS, summarise } from '../lib/eligibility/engine';
+import { analyseEligibility, isCurrentEligibility, OVERALL_LABELS, requiredSkillMatch, summarise } from '../lib/eligibility/engine';
 import { EligibilityReport } from '../components/eligibility/EligibilityReport';
 import { ResumeDetails } from '../components/eligibility/ResumeDetails';
 import { withOpportunityContext } from '../lib/opportunities/catalog';
@@ -67,7 +67,8 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
   // /dashboard/resume/ (e.g. via the sidebar) before its check finishes does not drop it.
   const [keptOpportunity, setKeptOpportunity] = useState<Opportunity | null>(initialOpportunity ?? null);
   useEffect(() => {
-    if (initialOpportunity) setKeptOpportunity(initialOpportunity);
+    if (!initialOpportunity) return;
+    setKeptOpportunity(initialOpportunity);
   }, [initialOpportunity]);
 
   // Opportunities that can be compared: the one from the URL, samples, and the student's own tracked listings.
@@ -87,6 +88,9 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
         ? initialOpportunityId
         : SAMPLE_OPPORTUNITIES[0].id)
   );
+  // Signed-in students choose a role first: an unrelated role is never checked for them.
+  const [roleChosen, setRoleChosen] = useState(Boolean(initialOpportunity) || !isAccount);
+  const [applyState, setApplyState] = useState<{ id: string; busy?: boolean; error?: string; done?: boolean } | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number>(resumeFile ? 100 : 0);
   const [uploadError, setUploadError] = useState('');
@@ -168,15 +172,15 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
   // Results stored by an older version of the matching engine are re-checked automatically
   // (a re-check of a listing already checked does not count towards the Free plan limit).
   const storedResult = useMemo(() => {
-    if (!isAccount || !realResume) return null;
+    if (!isAccount || !roleChosen || !realResume) return null;
     const found = account?.eligibility.find((e) => e.resumeId === realResume.id && e.opportunityId === selectedOpportunity.id) ?? null;
     return found && isCurrentEligibility(found.requirements) ? found : null;
-  }, [isAccount, realResume, account, selectedOpportunity.id]);
+  }, [isAccount, roleChosen, realResume, account, selectedOpportunity.id]);
 
   // Account mode: analyse on the server when no stored result exists for this resume + opportunity.
   useEffect(() => {
     setServerResult(null);
-    if (!isAccount || !realResume || storedResult) return;
+    if (!isAccount || !roleChosen || !realResume || storedResult) return;
     let cancelled = false;
     setAnalysisState('loading');
     setAnalysisError('');
@@ -205,7 +209,7 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAccount, realResume?.id, selectedOpportunity.id, storedResult?.id]);
+  }, [isAccount, roleChosen, realResume?.id, selectedOpportunity.id, storedResult?.id]);
 
   const realResult: Pick<EligibilityResult, 'requirements' | 'overall' | 'metCount' | 'missingCount' | 'unclearCount' | 'clarifications'> & { id?: string } | null =
     useMemo(() => {
@@ -324,6 +328,18 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
   const assessmentPath = selectedOpportunity.assessmentModuleId
     ? `/dashboard/assessments?module=${selectedOpportunity.assessmentModuleId}&opp=${encodeURIComponent(selectedOpportunity.id)}`
     : '';
+  const skillMatch = realResult ? requiredSkillMatch(realResult.requirements) : null;
+  const isCompanyRole = selectedOpportunity.source === 'company';
+  const alreadyApplied =
+    Boolean(account?.applications.some((a) => a.opportunityId === selectedOpportunity.id)) ||
+    (applyState?.id === selectedOpportunity.id && applyState.done === true);
+  const apply = async () => {
+    const id = selectedOpportunity.id;
+    setApplyState({ id, busy: true });
+    const result = await submitApplication({ opportunityId: id, q: selectedOpportunity.searchKeywords, l: selectedOpportunity.searchLocation });
+    setApplyState(result.ok ? { id, done: true } : { id, error: result.error });
+    if (result.ok) refreshAccount();
+  };
   const clarifiedOverall = realResult ? summarise(realResult.requirements, realResult.clarifications).overall : null;
 
   return (
@@ -554,15 +570,23 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
                 Compare Resume Against Opportunity
               </label>
               <p className="text-xs text-[#65717D]">
-                Select any sample role to inspect mandatory and preferred requirement alignment.
+                Select a role to inspect mandatory and preferred requirement alignment.
               </p>
             </div>
             <select
               id="target-opp-select"
-              value={selectedOpportunity.id}
-              onChange={(e) => setSelectedOppId(e.target.value)}
+              value={roleChosen ? selectedOpportunity.id : ''}
+              onChange={(e) => {
+                setSelectedOppId(e.target.value);
+                setRoleChosen(true);
+              }}
               className="w-full sm:w-80 bg-[#F8FBFF] border border-[#E6EDF4] focus:border-[#0788F9] rounded-lg px-3.5 py-2.5 text-sm text-[#101820] focus:outline-none"
             >
+              {!roleChosen && (
+                <option value="" disabled>
+                  Choose a role…
+                </option>
+              )}
               {opportunityOptions.map((opp) => (
                 <option key={opp.id} value={opp.id}>
                   {opp.title} — {opp.company}
@@ -646,14 +670,14 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
                     Eligibility &amp; Requirement Comparison
                   </h2>
                   <p className="text-xs text-[#65717D] mt-0.5">
-                    Role: {selectedOpportunity.title} ({selectedOpportunity.company})
+                    {roleChosen ? `Role: ${selectedOpportunity.title} (${selectedOpportunity.company})` : 'No role chosen yet'}
                   </p>
                 </div>
                 {realResume ? (
                   realResult && clarifiedOverall ? (
                     <StatusBadge label={OVERALL_LABELS[clarifiedOverall]} tone={OVERALL_TONES[clarifiedOverall]} />
                   ) : (
-                    <StatusBadge label={analysisState === 'error' ? 'Analysis failed' : 'Analysing…'} tone="neutral" />
+                    <StatusBadge label={!roleChosen ? 'Choose a role' : analysisState === 'error' ? 'Analysis failed' : 'Analysing…'} tone="neutral" />
                   )
                 ) : usingSampleResume ? (
                   <StatusBadge
@@ -671,6 +695,9 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
 
               {realResume ? (
                 <>
+                  {!roleChosen && (
+                    <p className="text-sm text-[#65717D]">Choose a role above to compare it with your resume. Checking a role does not send an application.</p>
+                  )}
                   {analysisState === 'error' && (
                     <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-3.5 text-xs text-[#B91C1C] font-medium flex flex-wrap items-center justify-between gap-2">
                       <span>{analysisError}</span>
@@ -766,15 +793,19 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
                 <p className="text-xs text-[#65717D] leading-relaxed">
                   {realResume
                     ? clarifiedOverall === 'eligible'
-                      ? 'Your resume shows evidence for every mandatory requirement. Verify your skills with the assessment next.'
-                      : clarifiedOverall === 'needs_clarification'
-                      ? 'Check the original listing and add clarifications for the Unclear items, or take the assessment to benchmark your skills.'
+                      ? 'You can take the assessment for this role. Checking eligibility does not send an application: submit it yourself when you are ready.'
+                      : !roleChosen
+                      ? 'Choose a role to see whether you are eligible.'
+                      : skillMatch && skillMatch.percent === null
+                      ? 'This listing does not state its required skills, so eligibility cannot be calculated and its assessment is not available. Read the original listing.'
+                      : clarifiedOverall
+                      ? 'Not Eligible for the assessment yet: at least 80% of the required skills must be found in your resume. Strengthen the missing skills using Learning Resources, then upload your improved resume to check again.'
                       : 'Strengthen the missing skills using Learning Resources, then upload your improved resume to check again.'
                     : eligibilityComparison.eligible && usingSampleResume
                     ? 'Your resume covers all mandatory requirements. Proceed to verify skills via assessment.'
                     : 'You can strengthen missing areas using Learning Resources or take the assessment to benchmark current proficiency.'}
                 </p>
-                <div className="flex items-center gap-2.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-2.5 sm:justify-end">
                   <Button
                     variant="outline"
                     size="sm"
@@ -782,14 +813,24 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
                   >
                     Learning Resources
                   </Button>
+                  {isAccount && realResult && (alreadyApplied || !isCompanyRole || skillMatch?.eligible) && (
+                    <Button variant="outline" size="sm" disabled={alreadyApplied || applyState?.busy} onClick={() => void apply()}>
+                      <span>
+                        {alreadyApplied
+                          ? isCompanyRole ? 'Application Submitted' : 'In My Applications'
+                          : applyState?.busy ? 'Saving…' : isCompanyRole ? 'Submit Application' : 'Track in My Applications'}
+                      </span>
+                    </Button>
+                  )}
                   {assessmentPath ? (
                     <Button
                       variant="primary"
                       size="sm"
+                      disabled={isAccount && !skillMatch?.eligible}
                       onClick={() => onNavigate(assessmentPath)}
                     >
                       <ClipboardCheck className="w-4 h-4" aria-hidden="true" />
-                      <span>Proceed to Assessment</span>
+                      <span>Take Assessment</span>
                     </Button>
                   ) : (
                     <Button
@@ -802,7 +843,13 @@ export const ResumeWorkflowPage: React.FC<ResumeWorkflowPageProps> = ({
                   )}
                 </div>
               </div>
-              {selectedOpportunity.source !== 'jooble' && selectedOpportunity.source !== 'company' && (
+              {applyState?.id === selectedOpportunity.id && applyState.error && (
+                <p role="alert" className="text-xs text-[#B91C1C] font-medium">{applyState.error}</p>
+              )}
+              {isCompanyRole && alreadyApplied && (
+                <p role="status" className="text-xs text-[#15803D] font-medium">Your application was sent to {selectedOpportunity.company}. Track it in My Applications.</p>
+              )}
+              {roleChosen && selectedOpportunity.source !== 'jooble' && selectedOpportunity.source !== 'company' && (
                 <p className="text-[11px] text-[#65717D]">This role is a SAARTHI sample listing used for demonstration.</p>
               )}
             </section>

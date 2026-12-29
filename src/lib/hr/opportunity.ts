@@ -58,10 +58,10 @@ export function companyOpportunityToOpportunity(row: PublicCompanyOpportunity): 
     preferredSkills: row.preferredSkills ?? [],
     eligibilityCriteria: criteria,
     applicationInstructions: [
-      'Apply through SAARTHI: run your resume eligibility check for this role, then take the skill assessment if one is offered.',
+      'Apply through SAARTHI: check your resume against this role, then submit your application. At least 80% of the required skills must be found in your resume.',
       'The employer sees your application, eligibility result and assessment score for this role only.',
     ],
-    assessmentModuleId: assessmentModuleFor(row.title, category),
+    assessmentModuleId: assessmentModuleFor(row.title, category, row.mandatorySkills ?? []),
     source: 'company',
     sourceName: row.companyName,
     originalUrl: row.companyWebsite || undefined,

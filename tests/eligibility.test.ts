@@ -122,9 +122,9 @@ describe('matching tests', () => {
     assert.equal(r.by('skill-typescript')?.blocking, false);
   });
 
-  it('a skill mentioned without a requirement level, and absent from the resume, needs clarification', () => {
+  it('a skill mentioned without a requirement level, and absent from the resume, is unclear but does not change the required-skill match', () => {
     const r = check(liveListing('Analyst Intern', 'Must know Python. You will build dashboards using Power BI.'));
-    assert.equal(r.overall, 'needs_clarification');
+    assert.equal(r.overall, 'eligible');
     assert.equal(r.by('skill-power-bi')?.status, 'Unclear');
     assert.match(r.by('skill-power-bi')?.reason ?? '', /does not say whether it is required/);
   });
@@ -159,7 +159,7 @@ describe('matching tests', () => {
 
   it('minimum experience: an internship of 3 months does not meet 2 years; projects are not counted', () => {
     const r = check(liveListing('Software Engineer', 'Minimum 2 years of experience in JavaScript development is required.'));
-    assert.equal(r.overall, 'not_eligible');
+    assert.equal(r.overall, 'eligible', 'only required skills decide the 80% rule; experience is reported separately');
     const exp = r.by('experience-min');
     assert.equal(exp?.status, 'Missing');
     assert.match(exp?.reason ?? '', /about 3 months/);
@@ -173,7 +173,7 @@ describe('matching tests', () => {
 
     const mba = check(opportunity({ mandatorySkills: ['JavaScript'], eligibilityCriteria: ['MBA from a recognised university is mandatory.'] }));
     assert.equal(mba.by('education-1')?.status, 'Missing');
-    assert.equal(mba.overall, 'not_eligible');
+    assert.equal(mba.overall, 'eligible', 'education is reported separately from the skill match');
 
     const batch = check(liveListing('Graduate Trainee', 'Only 2025 batch B.Tech graduates can apply. Must know JavaScript.'));
     const edu = batch.requirements.find((x) => x.category === 'education');
@@ -198,12 +198,11 @@ describe('matching tests', () => {
     assert.equal(mech.by('education-1')?.status, 'Missing');
   });
 
-  it('a criterion a resume cannot prove needs clarification, and a clarification resolves it', () => {
+  it('a criterion a resume cannot prove stays Unclear and does not change the skill match', () => {
     const opp = opportunity({ mandatorySkills: ['JavaScript'], eligibilityCriteria: ['Availability for a 6-month structured internship program.'] });
     const before = check(opp);
-    assert.equal(before.overall, 'needs_clarification');
-    const after = summarise(before.requirements, { 'criterion-1': 'Available from January for six months.' });
-    assert.equal(after.overall, 'eligible');
+    assert.equal(before.by('criterion-1')?.status, 'Unclear');
+    assert.equal(before.overall, 'eligible');
   });
 
   it('unreadable resume text never becomes Eligible or Not Eligible', () => {
@@ -226,7 +225,7 @@ describe('matching tests', () => {
 
   it('sample listings: the fictional student against the built-in Junior Frontend Engineer listing', () => {
     const r = check(SAMPLE_OPPORTUNITIES.find((o) => o.id === 'opp-frontend-intern')!);
-    assert.equal(r.overall, 'not_eligible');
+    assert.equal(r.overall, 'eligible', '4 of 5 required skills is exactly 80%');
     assert.deepEqual(r.missingMandatory, ['TypeScript']);
     assert.equal(r.requirements.find((x) => x.category === 'education')?.status, 'Met');
   });

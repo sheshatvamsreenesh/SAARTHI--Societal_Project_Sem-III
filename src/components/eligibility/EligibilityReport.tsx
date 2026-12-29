@@ -5,7 +5,7 @@ import { AlertTriangle, BookOpen, CheckCircle2, HelpCircle, RefreshCw, XCircle }
 import { Button } from '../ui/Buttons';
 import { SAMPLE_LEARNING_RESOURCES } from '../../data/demoData';
 import { canonicalSkill, definitionFor } from '../../lib/skills/taxonomy';
-import { EARLIER_CLARIFICATION_PREFIX } from '../../lib/eligibility/engine';
+import { EARLIER_CLARIFICATION_PREFIX, ELIGIBILITY_THRESHOLD_PERCENT, requiredSkillMatch } from '../../lib/eligibility/engine';
 import type { EligibilityOverall, LearningResource, RequirementCheck } from '../../types/saarthi';
 
 /* ------------------------------------------------------------------------ */
@@ -185,6 +185,7 @@ export const EligibilityReport: React.FC<{
   const otherCriteria = requirements.filter((r) => r.category === 'other' || r.category === 'listing' || (!r.category && r.kind === 'criterion'));
 
   const missingMandatory = requirements.filter((r) => r.blocking && r.status === 'Missing');
+  const missingSkills = missingMandatory.filter((r) => (r.category ?? 'skill') === 'skill' && r.kind !== 'criterion');
   const unresolved = requirements.filter((r) => r.blocking && r.status === 'Unclear' && !clarifications[r.id]?.trim());
   const missingPreferred = requirements.filter((r) => !r.blocking && r.status === 'Missing');
   const found = requirements.filter((r) => r.status === 'Met');
@@ -192,8 +193,17 @@ export const EligibilityReport: React.FC<{
   const earlierNotes = Object.entries(clarifications).filter(([id, note]) => id.startsWith(EARLIER_CLARIFICATION_PREFIX) && note.trim());
   const appliedNotes = Object.keys(clarifications).filter((id) => !id.startsWith(EARLIER_CLARIFICATION_PREFIX) && clarifications[id]?.trim());
 
+  const match = requiredSkillMatch(requirements);
+  const otherOpen = requirements.filter((r) => r.blocking && r.status !== 'Met' && r.category !== 'skill' && r.category !== 'listing');
+
   const explanation =
-    key === 'eligible'
+    match.percent !== null
+      ? `Required skills matched: ${match.matched.length} of ${match.total} (${match.percent}%). ${
+          match.eligible ? `You meet the ${ELIGIBILITY_THRESHOLD_PERCENT}% needed for this role.` : `At least ${ELIGIBILITY_THRESHOLD_PERCENT}% is needed for this role.`
+        }${match.missing.length ? ` Not found in your resume: ${match.missing.join(', ')}.` : ''}${
+          otherOpen.length ? ` The employer also asks for: ${names(otherOpen)}. This does not change your skill match, but check that it applies to you.` : ''
+        }`
+      : key === 'eligible'
       ? `Your resume shows evidence for every mandatory requirement this listing states${appliedNotes.length ? ' (some items are self-declared clarifications)' : ''}.${missingPreferred.length ? ` Missing preferred skills (${names(missingPreferred)}) do not affect eligibility.` : ''}`
       : key === 'not_eligible'
       ? `${missingMandatory.length} mandatory requirement${missingMandatory.length === 1 ? ' is' : 's are'} not shown in your resume: ${names(missingMandatory)}.`
@@ -236,11 +246,11 @@ export const EligibilityReport: React.FC<{
         )}
       </div>
 
-      {(missingMandatory.length > 0 || missingPreferred.length > 0) && (
+      {(missingSkills.length > 0 || missingPreferred.length > 0) && (
         <div className="space-y-2">
           <h3 className="text-sm font-semibold text-[#101820]">Missing skills</h3>
           <div className="flex flex-wrap gap-2">
-            {missingMandatory.map((r) => (
+            {missingSkills.map((r) => (
               <span key={r.id} className="px-2.5 py-1 text-xs font-semibold bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA] rounded">
                 {r.requirement} · mandatory
               </span>

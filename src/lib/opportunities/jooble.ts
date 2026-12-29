@@ -220,7 +220,7 @@ export function normaliseJoobleJob(job: JoobleJob, ctx: { fetchedAt: string; key
       'Check your resume eligibility and take the skill assessment on SAARTHI.',
       'Apply only through the official employer or job-board link. Never pay to apply.',
     ],
-    assessmentModuleId: assessmentModuleFor(title, category),
+    assessmentModuleId: assessmentModuleFor(title, category, stated.mandatory),
     source: 'jooble',
     sourceName,
     originalUrl: safeUrl(job.link),

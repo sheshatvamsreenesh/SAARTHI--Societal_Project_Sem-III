@@ -5,7 +5,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { getAttemptReview, startAssessmentAttempt, submitAssessmentAttempt } from '../actions';
 import { usePremiumGate } from '../../../components/premium/PremiumGate';
 import { useSaarthiWorkspace } from '../../../context/SaarthiWorkspaceContext';
-import { AssessmentPage, type LiveAssessmentEngine } from '../../../views/AssessmentPage';
+import { ELIGIBILITY_THRESHOLD_PERCENT, isCurrentEligibility, requiredSkillMatch } from '../../../lib/eligibility/engine';
+import { AssessmentPage, type AssessmentGate, type LiveAssessmentEngine } from '../../../views/AssessmentPage';
 
 function AssessmentContent() {
   const router = useRouter();
@@ -35,8 +36,32 @@ function AssessmentContent() {
     };
   }, [account, opportunityId, plan, refreshAccount, openUpgrade]);
 
+  // Shown before starting. The server repeats this check and has the final word.
+  const gate = useMemo<AssessmentGate | undefined>(() => {
+    if (!account || !opportunityId) return undefined;
+    const checkPath = `/dashboard/resume?opp=${encodeURIComponent(opportunityId)}`;
+    const check = account.eligibility.find((e) => e.opportunityId === opportunityId && e.resumeId === account.resumes[0]?.id);
+    if (!check || !isCurrentEligibility(check.requirements)) {
+      return { blocked: true, title: 'Check your eligibility first', message: 'This assessment opens after your resume has been checked against this role.', missing: [], checkPath };
+    }
+    const match = requiredSkillMatch(check.requirements);
+    const role = `${check.opportunity.title} · ${check.opportunity.company}`;
+    if (match.eligible) return { blocked: false, title: 'Eligible', message: `${role}: ${match.matched.length} of ${match.total} required skills matched (${match.percent}%).`, missing: [], checkPath };
+    return {
+      blocked: true,
+      title: 'Not Eligible',
+      message:
+        match.percent === null
+          ? `${role}: this listing does not state its required skills, so eligibility cannot be calculated.`
+          : `${role}: ${match.matched.length} of ${match.total} required skills matched (${match.percent}%). At least ${ELIGIBILITY_THRESHOLD_PERCENT}% is needed to take this assessment.`,
+      missing: match.missing,
+      checkPath,
+    };
+  }, [account, opportunityId]);
+
   return (
     <AssessmentPage
+      gate={gate}
       assessments={assessments}
       initialModuleId={searchParams.get('module') || undefined}
       onCompleteAssessment={completeAssessment}

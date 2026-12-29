@@ -1,5 +1,6 @@
 import { SAMPLE_OPPORTUNITIES } from '../../data/demoData';
 import type { Opportunity } from '../../types/saarthi';
+import { canonicalSkill } from '../skills/taxonomy';
 
 /**
  * Role-specific assessment module for each opportunity.
@@ -43,10 +44,55 @@ export function detectCategory(title: string, description = ''): string {
   return 'Other Opportunities';
 }
 
-/** Returns '' when no role-specific assessment fits (no misleading module is assigned). */
-export function assessmentModuleFor(title: string, category: string): string {
-  for (const rule of MODULE_RULES) if (rule.title.test(title)) return rule.module;
-  return CATEGORY_MODULE[category] ?? '';
+/** Skills covered by each question module (same lists as public.assessment_modules.skills). */
+export const ASSESSMENT_MODULE_SKILLS: Record<string, { technical: boolean; skills: string[] }> = {
+  'assess-frontend-core': { technical: true, skills: ['HTML & CSS', 'HTML5', 'CSS3', 'JavaScript', 'React', 'TypeScript', 'Git'] },
+  'assess-backend-core': { technical: true, skills: ['Node.js', 'REST APIs', 'SQL', 'Data Structures', 'Git'] },
+  'assess-data-core': { technical: true, skills: ['SQL', 'Python', 'Data Analysis', 'Excel', 'Statistics'] },
+  'assess-ai-core': { technical: true, skills: ['Python', 'Machine Learning', 'Statistics', 'NLP Basics'] },
+  'assess-uiux-core': { technical: false, skills: ['Figma', 'Wireframing', 'User Flows', 'Design Systems', 'WCAG Accessibility'] },
+  'assess-business-core': { technical: false, skills: ['Business Analysis', 'Excel', 'Documentation', 'Communication', 'Process Mapping'] },
+  'assess-marketing-core': { technical: false, skills: ['Digital Marketing', 'SEO Basics', 'Content Strategy', 'Analytics', 'A/B Testing'] },
+  'assess-finance-core': { technical: false, skills: ['Financial Accounting', 'Ratio Analysis', 'Excel', 'Data Accuracy'] },
+};
+
+const TECHNICAL_TITLE = /develop(?:er|ment)|programmer|software|engineer|devops|data (?:analy|scien)|machine learning|\bml\b|\bai\b|front[\s-]?end|back[\s-]?end|full[\s-]?stack/i;
+const NON_TECHNICAL_TITLE = /marketing|\bseo\b|social media|content|brand|business|sales|\bhr\b|human resources?|recruit|talent|financ|account|audit|\btax|banking|investment|operations|customer|consult|coordinator|design(?:er)?\b|\bui\b|\bux\b/i;
+const HR_TITLE = /\bhr\b|human resources?|recruit|talent|sales|customer|coordinator/i;
+
+/**
+ * Module whose questions fit the role: first the role family (technical or
+ * non-technical, never mixed), then the overlap with the job's required
+ * skills, with the job title and category as tie-breakers.
+ * Returns '' when no role-specific assessment fits (no misleading module is assigned).
+ */
+export function assessmentModuleFor(title: string, category: string, requiredSkills: string[] = []): string {
+  const inFamily = (module: string, technical: boolean | null) => technical === null || ASSESSMENT_MODULE_SKILLS[module].technical === technical;
+  const businessDeveloper = /business development|sales development/i.test(title);
+  const categoryModule = CATEGORY_MODULE[category] ?? '';
+  let technical: boolean | null = null;
+  if (businessDeveloper) technical = false;
+  else if (TECHNICAL_TITLE.test(title)) technical = true;
+  else if (NON_TECHNICAL_TITLE.test(title)) technical = false;
+  else if (categoryModule) technical = ASSESSMENT_MODULE_SKILLS[categoryModule].technical;
+
+  const titleModule =
+    MODULE_RULES.find((rule) => rule.title.test(title) && inFamily(rule.module, technical))?.module ??
+    (technical === false && HR_TITLE.test(title) ? 'assess-business-core' : '');
+  const wanted = new Set(requiredSkills.map((s) => canonicalSkill(s).toLowerCase()));
+
+  let best = '';
+  let bestScore = 0;
+  for (const [module, info] of Object.entries(ASSESSMENT_MODULE_SKILLS)) {
+    if (!inFamily(module, technical)) continue;
+    const overlap = new Set(info.skills.map((s) => canonicalSkill(s).toLowerCase()).filter((s) => wanted.has(s))).size;
+    const score = overlap + (module === titleModule ? 1.5 : 0) + (module === categoryModule ? 0.5 : 0);
+    if (score > bestScore) {
+      best = module;
+      bestScore = score;
+    }
+  }
+  return best;
 }
 
 export function findSampleOpportunity(id: string): Opportunity | undefined {

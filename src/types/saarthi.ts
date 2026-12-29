@@ -103,6 +103,8 @@ export interface StudentApplication {
     | 'Not Eligible'
     | 'Pending Resume';
   assessmentStatus: 'Not Started' | 'Scheduled' | 'Completed';
+  /** Role-specific assessment, when one fits. */
+  assessmentModuleId?: string | null;
 }
 
 export interface ResumeFileDetails {

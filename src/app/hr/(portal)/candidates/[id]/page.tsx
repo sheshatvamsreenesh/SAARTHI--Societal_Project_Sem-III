@@ -4,7 +4,7 @@ import { Card, EligibilityBadge, formatDate } from '../../../../../components/hr
 import { ReviewPanel } from '../../../../../components/hr/ReviewPanel';
 import { EmptyState } from '../../../../../components/ui/States';
 import { StatusBadge } from '../../../../../components/ui/StatusBadge';
-import { loadCandidateDetail } from '../../../../../lib/hr/data';
+import { createCandidateResumeUrl, loadCandidateDetail } from '../../../../../lib/hr/data';
 import { classifySkillEvidence } from '../../../../../lib/hr/evidence';
 import { requireApprovedHr } from '../../../../../lib/hr/session';
 import type { RequirementCheck } from '../../../../../types/saarthi';
@@ -56,6 +56,7 @@ export default async function HrCandidateDetailPage({ params }: { params: Promis
   }
 
   const { candidate, opportunity, eligibility, resume, assessments, application, review } = detail;
+  const canOpenResume = resume ? Boolean(await createCandidateResumeUrl(state.supabase, id)) : false;
   const reqs = eligibility?.requirements ?? [];
   const mandatory = reqs.filter((r) => r.kind === 'mandatory');
   const preferred = reqs.filter((r) => r.kind === 'preferred');
@@ -158,7 +159,12 @@ export default async function HrCandidateDetailPage({ params }: { params: Promis
               <Unavailable>Not available for this role.</Unavailable>
             ) : (
               <div className="space-y-4">
-                <p className="text-xs text-[#65717D]">From “{resume.fileName}” (uploaded {formatDate(resume.uploadedAt)}). Extracted text only; the resume file itself is not shared.</p>
+                <p className="text-xs text-[#65717D]">From “{resume.fileName}” (uploaded {formatDate(resume.uploadedAt)}). {canOpenResume ? '' : 'Extracted text only; the resume file itself is not shared.'}</p>
+                {canOpenResume && (
+                  <a href={`/api/hr/resume/${id}/`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center px-3 py-2 text-xs font-semibold rounded-lg border border-[#E6EDF4] text-[#0788F9] hover:border-[#0788F9]">
+                    Open Resume (PDF)
+                  </a>
+                )}
                 <div><h3 className="text-sm font-semibold text-[#101820] mb-1.5">Projects</h3>
                   {resume.parsed.projects?.length ? <ul className="list-disc pl-5 space-y-1 text-sm text-[#101820]">{resume.parsed.projects.map((p, i) => <li key={i}>{p}</li>)}</ul> : <Unavailable>No projects found in the resume.</Unavailable>}
                 </div>

@@ -1,6 +1,7 @@
 'use server';
 
 import { headers } from 'next/headers';
+import { getAccountType } from '../../lib/auth/account-type';
 import { getHrState, hrErrorCode } from '../../lib/hr/session';
 import { domainsMatch, isPlausibleDomain, isPublicEmailDomain, normalizeDomain } from '../../lib/hr/domain';
 import { EMPLOYMENT_TYPES, RECRUITMENT_STATUSES, WORK_MODES, type OpportunityStatus, type RecruitmentStatus } from '../../lib/hr/types';
@@ -129,13 +130,19 @@ export async function hrSignIn(input: { email: string; password: string }): Prom
   const supabase = await createSupabaseServerClient();
   if (!supabase) return { ok: false, error: 'Authentication service not connected. Please contact the project administrator.' };
   try {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
       if (error.code === 'email_not_confirmed') {
         return { ok: false, error: 'Please verify your official email first: open the confirmation link we sent you, then log in.' };
       }
       if (error.code === 'invalid_credentials') return { ok: false, error: 'Incorrect email or password.' };
       return { ok: false, error: 'Sign-in failed. Please try again.' };
+    }
+    const account = await getAccountType(supabase, data.user);
+    if (account.isAdmin && !account.isHr) return { ok: true, data: { redirectTo: '/hr/admin/' } };
+    if (!account.isHr && !account.isAdmin) {
+      await supabase.auth.signOut({ scope: 'local' });
+      return { ok: false, error: 'This is a student account. Please use the Student Login page to sign in.' };
     }
   } catch {
     return { ok: false, error: 'Unable to reach the authentication service right now. Please try again.' };

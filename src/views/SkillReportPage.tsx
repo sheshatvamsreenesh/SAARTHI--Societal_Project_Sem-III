@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -14,7 +14,20 @@ import {
 import { Button } from '../components/ui/Buttons';
 import { ProgressBar } from '../components/ui/ProgressBar';
 import { StatusBadge } from '../components/ui/StatusBadge';
-import { SkillVerificationEntry } from '../types/saarthi';
+import { ELIGIBILITY_THRESHOLD_PERCENT, requiredSkillMatch } from '../lib/eligibility/engine';
+import { youtubeSearchUrl } from '../lib/learning/youtube';
+import type { EligibilityResult, SkillVerificationEntry } from '../types/saarthi';
+
+/** Numbered section heading, so the report reads in a fixed order. */
+const SectionTitle: React.FC<{ step: number; title: string; note: string }> = ({ step, title, note }) => (
+  <div className="flex items-start gap-3 pt-2">
+    <span className="w-7 h-7 shrink-0 rounded-full bg-[#0788F9] text-white text-sm font-bold flex items-center justify-center">{step}</span>
+    <div>
+      <h2 className="text-lg font-bold text-[#101820] leading-7">{title}</h2>
+      <p className="text-xs text-[#65717D]">{note}</p>
+    </div>
+  </div>
+);
 
 interface SkillReportPageProps {
   skillReport: SkillVerificationEntry[];
@@ -24,6 +37,8 @@ interface SkillReportPageProps {
   summaryLabel?: string;
   /** Shown instead of sections 3 and 4 (the detailed analysis) when they are locked. */
   detailedLocked?: React.ReactNode;
+  /** Role checks of the signed-in student, newest first. */
+  eligibility?: EligibilityResult[];
   /** Optional section after the four verification sections (career plan). */
   extraSection?: React.ReactNode;
 }
@@ -35,7 +50,14 @@ export const SkillReportPage: React.FC<SkillReportPageProps> = ({
   summaryLabel = 'Assessment Summary (Demonstration Workspace)',
   detailedLocked,
   extraSection,
+  eligibility = [],
 }) => {
+  const [roleId, setRoleId] = useState('');
+  const role = eligibility.find((e) => e.opportunityId === roleId) ?? eligibility[0];
+  const match = role ? requiredSkillMatch(role.requirements) : null;
+  const requiredChecks = (role?.requirements ?? []).filter((q) => q.category === 'skill' && q.level === 'mandatory');
+  const matchedChecks = requiredChecks.filter((q) => q.status === 'Met');
+  const missingChecks = requiredChecks.filter((q) => q.status !== 'Met');
   const claimedSkills = skillReport.filter((s) => s.claimedInResume);
   const demonstratedSkills = skillReport.filter(
     (s) => s.demonstrationLevel === 'Demonstrated'
@@ -78,6 +100,88 @@ export const SkillReportPage: React.FC<SkillReportPageProps> = ({
 
       {headerPanel}
 
+      {/* 1. Overall skill match */}
+      <SectionTitle step={1} title="Overall Skill Match" note="Required skills of a role you checked, compared with your resume." />
+      <section className="bg-white border border-[#E6EDF4] rounded-xl p-6 space-y-4" data-testid="report-match">
+        {!role || !match ? (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-sm text-[#65717D]">No role checked yet. Compare your resume with a role to see your match.</p>
+            <Button size="sm" variant="outline" onClick={() => onNavigate('/dashboard/opportunities')}>Find Opportunities</Button>
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <label htmlFor="report-role" className="text-xs text-[#65717D] block mb-1">Role</label>
+                <select
+                  id="report-role"
+                  value={role.opportunityId}
+                  onChange={(e) => setRoleId(e.target.value)}
+                  className="w-full sm:w-96 bg-[#F8FBFF] border border-[#E6EDF4] rounded-lg px-3 py-2 text-sm text-[#101820]"
+                >
+                  {eligibility
+                    .filter((e, i) => eligibility.findIndex((x) => x.opportunityId === e.opportunityId) === i)
+                    .map((e) => (
+                      <option key={e.opportunityId} value={e.opportunityId}>{e.opportunity.title} — {e.opportunity.company}</option>
+                    ))}
+                </select>
+              </div>
+              <StatusBadge
+                label={match.percent === null ? 'Cannot be calculated' : match.eligible ? 'Eligible' : 'Not Eligible'}
+                tone={match.percent === null ? 'neutral' : match.eligible ? 'green' : 'red'}
+              />
+            </div>
+            {match.percent === null ? (
+              <p className="text-sm text-[#65717D]">This listing does not state its required skills, so a match cannot be calculated.</p>
+            ) : (
+              <>
+                <ProgressBar value={match.percent} label={`${match.matched.length} of ${match.total} required skills matched`} tone={match.eligible ? 'green' : 'blue'} />
+                <p className="text-xs text-[#65717D]">At least {ELIGIBILITY_THRESHOLD_PERCENT}% is needed to be eligible.</p>
+              </>
+            )}
+          </>
+        )}
+      </section>
+
+      {role && match && match.percent !== null && (
+        <>
+          {/* 2. Matched skills */}
+          <SectionTitle step={2} title="Matched Skills and Evidence" note="Where each required skill was found in your resume." />
+          <section className="bg-white border border-[#E6EDF4] rounded-xl p-6" data-testid="report-matched">
+            {matchedChecks.length === 0 ? (
+              <p className="text-sm text-[#65717D]">None of the required skills were found in your resume.</p>
+            ) : (
+              <ul className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {matchedChecks.map((q) => (
+                  <li key={q.id} className="p-3.5 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] space-y-1">
+                    <p className="text-sm font-semibold text-[#101820]">{q.requirement}</p>
+                    <p className="text-xs text-[#4B5865]">{q.evidenceSource ? `${q.evidenceSource}: ` : ''}“{q.evidence}”</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {/* 3. Missing skills */}
+          <SectionTitle step={3} title="Missing Skills" note="Required skills your resume does not clearly show." />
+          <section className="bg-white border border-[#E6EDF4] rounded-xl p-6" data-testid="report-missing">
+            {missingChecks.length === 0 ? (
+              <p className="text-sm text-[#15803D]">No required skills are missing for this role.</p>
+            ) : (
+              <ul className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {missingChecks.map((q) => (
+                  <li key={q.id} className="p-3.5 rounded-lg bg-[#FEF2F2] border border-[#FECACA] space-y-1">
+                    <p className="text-sm font-semibold text-[#101820]">{q.requirement}</p>
+                    <p className="text-xs text-[#4B5865]">{q.reason}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
+
+      <SectionTitle step={role && match && match.percent !== null ? 4 : 2} title="Assessment Results" note="Skills you claimed compared with skills you demonstrated in SAARTHI assessments." />
       {/* Assessment Summary & Simple Visualisation */}
       <section className="bg-white border border-[#E6EDF4] rounded-xl p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -156,6 +260,7 @@ export const SkillReportPage: React.FC<SkillReportPageProps> = ({
               Skills Demonstrated Through Assessments
             </h2>
           </div>
+          {demonstratedSkills.length === 0 && <p className="text-sm text-[#65717D]">No skills demonstrated yet. Take an assessment to add results here.</p>}
           <div className="space-y-3">
             {demonstratedSkills.map((item) => (
               <div
@@ -235,6 +340,22 @@ export const SkillReportPage: React.FC<SkillReportPageProps> = ({
         )}
       </div>
 
+      <SectionTitle step={role && match && match.percent !== null ? 5 : 3} title="Improvement Recommendations" note="What to learn next, based on your missing skills and assessment answers." />
+      {missingChecks.length > 0 && (
+        <section className="bg-white border border-[#E6EDF4] rounded-xl p-6 space-y-3" data-testid="report-recommend">
+          <h3 className="text-base font-semibold text-[#101820]">Learn the missing skills</h3>
+          <ul className="divide-y divide-[#E6EDF4]">
+            {missingChecks.map((q) => (
+              <li key={q.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-medium text-[#101820]">{q.requirement}</span>
+                <a href={youtubeSearchUrl(q.requirement)} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-[#B91C1C] hover:underline">
+                  Search YouTube
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {extraSection}
 
       {/* Recommended Learning Areas */}

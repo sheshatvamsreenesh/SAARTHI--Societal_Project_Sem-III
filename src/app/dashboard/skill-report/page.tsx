@@ -9,12 +9,13 @@ import { SkillReportPage } from '../../../views/SkillReportPage';
 
 export default function DashboardSkillReportPage() {
   const router = useRouter();
-  const { skillReport, mode, plan } = useSaarthiWorkspace();
+  const { skillReport, mode, plan, account } = useSaarthiWorkspace();
   const isAccount = mode === 'account';
 
   return (
     <SkillReportPage
       skillReport={skillReport}
+      eligibility={account?.eligibility}
       onNavigate={(path) => router.push(path)}
       headerPanel={mode === 'account' ? <PlanPanel /> : undefined}
       summaryLabel={mode === 'account' ? 'Assessment Summary (Your Saved Attempts)' : undefined}

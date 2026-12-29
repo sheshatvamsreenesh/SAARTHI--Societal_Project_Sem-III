@@ -95,7 +95,7 @@ export const ApplicationsPage: React.FC<ApplicationsPageProps> = ({
                       <Button
                         variant="primary"
                         size="sm"
-                        onClick={() => onNavigate('/dashboard/assessments')}
+                        onClick={() => onNavigate(app.assessmentModuleId ? `/dashboard/assessments?module=${app.assessmentModuleId}&opp=${encodeURIComponent(app.opportunityId)}` : '/dashboard/assessments')}
                       >
                         <ClipboardCheck className="w-4 h-4" aria-hidden="true" />
                         <span>Take Assessment</span>
